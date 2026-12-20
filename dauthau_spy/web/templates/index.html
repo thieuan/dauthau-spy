@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Đấu Thầu Spy — Theo dõi thông tin đấu thầu</title>
+  <title>Đấu Thầu Spy — muasamcong.mof.gov.vn</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
@@ -23,12 +23,12 @@
         </div>
         <div>
           <h1 class="text-base font-semibold leading-tight">Đấu Thầu Spy</h1>
-          <p class="text-xs text-slate-400">muasamcong.mof.gov.vn • taisancong.vn • dauthau.info</p>
+          <p class="text-xs text-slate-400">Chuyên theo dõi muasamcong.mof.gov.vn (TBMT &amp; KHLCNT)</p>
         </div>
       </div>
 
-      <div class="flex items-center gap-4">
-        <div class="hidden md:flex items-center gap-3 text-xs">
+      <div class="flex items-center gap-3">
+        <div class="hidden md:flex items-center gap-2.5 text-xs">
           <span class="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700">
             Bộ lọc bật: <strong class="text-blue-300">{{ stats.rules_active }}</strong>/{{ stats.rules_total }}
           </span>
@@ -40,12 +40,10 @@
           </span>
         </div>
 
-        <form method="post" action="/scan" onsubmit="const b=this.querySelector('button'); b.disabled=true; b.textContent='Đang quét...';">
-          <button type="submit"
-            class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 active:bg-blue-700 disabled:opacity-60 text-sm font-medium shadow-sm transition cursor-pointer">
-            Quét thử ngay
-          </button>
-        </form>
+        <a href="{{ source_meta.home_url }}" target="_blank" rel="noopener noreferrer"
+           class="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-medium shadow-sm transition">
+          Mở muasamcong.mof.gov.vn ↗
+        </a>
       </div>
     </div>
   </header>
@@ -66,11 +64,11 @@
       </a>
       <a href="/?tab=import"
          class="py-3.5 {{ 'tab-btn-active' if active_tab == 'import' else 'tab-btn-idle' }}">
-        Mở nhanh &amp; Import CSV/Excel
+        Extension &amp; Import CSV/Excel
       </a>
       <a href="/?tab=history"
          class="py-3.5 {{ 'tab-btn-active' if active_tab == 'history' else 'tab-btn-idle' }}">
-        Lịch sử quét ({{ scan_runs|length }})
+        Lịch sử kiểm tra ({{ scan_runs|length }})
       </a>
     </div>
   </nav>
@@ -91,81 +89,34 @@
     <!-- ==================== TAB 1: RESULTS ==================== -->
     {% if active_tab == 'results' %}
 
-      {% if latest_run %}
-      <section class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h2 class="text-sm font-semibold text-slate-800">
-            Trạng thái lần quét gần nhất ({{ latest_run.finished_at }})
-          </h2>
-          <span class="text-xs text-slate-500">
-            Tải {{ latest_run.total_fetched }} • Khớp {{ latest_run.total_matched }} • Mới {{ latest_run.total_new }}
-          </span>
+      <!-- Extension Quick Tip Banner -->
+      <section class="bg-blue-50/70 rounded-xl border border-blue-200 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div class="text-blue-950">
+          <strong>Đồng bộ nhanh từ muasamcong.mof.gov.vn:</strong>
+          Mở trang tìm kiếm trên Chrome/Edge → tra cứu bình thường → bấm nút <strong>Đồng bộ trang này</strong> trên Extension <strong>Đấu Thầu Spy</strong> để tự lọc từ khóa và lưu vào bảng dưới đây.
         </div>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-          {% for sr in latest_run.sources %}
-          <div class="rounded-lg border p-3 text-xs
-            {% if sr.status.value == 'ok' %}bg-emerald-50/60 border-emerald-200
-            {% elif sr.status.value == 'blocked_by_bot_protection' %}bg-amber-50/70 border-amber-200
-            {% elif sr.status.value == 'error' %}bg-rose-50/70 border-rose-200
-            {% else %}bg-slate-50 border-slate-200{% endif %}">
-            <div class="flex items-center justify-between font-semibold mb-1">
-              <span>{{ sources_meta[sr.source].label }}</span>
-              <span class="px-2 py-0.5 rounded-full text-[11px]
-                {% if sr.status.value == 'ok' %}bg-emerald-100 text-emerald-800
-                {% elif sr.status.value == 'blocked_by_bot_protection' %}bg-amber-100 text-amber-800
-                {% elif sr.status.value == 'error' %}bg-rose-100 text-rose-800
-                {% else %}bg-slate-200 text-slate-700{% endif %}">
-                {% if sr.status.value == 'ok' %}OK ({{ sr.new_count }} mới)
-                {% elif sr.status.value == 'blocked_by_bot_protection' %}Cần mở trình duyệt
-                {% elif sr.status.value == 'error' %}Lỗi
-                {% else %}Bỏ qua{% endif %}
-              </span>
-            </div>
-            <p class="text-slate-700 leading-relaxed">{{ sr.message }}</p>
-            {% if sr.quick_search_urls and sr.status.value == 'blocked_by_bot_protection' %}
-            <div class="mt-2 flex flex-wrap gap-1.5">
-              {% for ql in sr.quick_search_urls[:4] %}
-              <a href="{{ ql.url }}" target="_blank" rel="noopener noreferrer"
-                 class="inline-flex items-center px-2 py-1 rounded bg-white border border-amber-300 text-amber-900 hover:bg-amber-100 transition">
-                Mở: {{ ql.keyword }} ↗
-              </a>
-              {% endfor %}
-              <a href="/?tab=import"
-                 class="inline-flex items-center px-2 py-1 rounded bg-slate-800 text-white hover:bg-slate-700 transition">
-                Import CSV/Excel →
-              </a>
-            </div>
-            {% endif %}
-          </div>
-          {% endfor %}
+        <div class="flex items-center gap-2 shrink-0">
+          <a href="/?tab=import" class="px-3 py-1.5 rounded-lg bg-white border border-blue-300 text-blue-800 hover:bg-blue-100 font-medium">
+            Hướng dẫn cài Extension / Import
+          </a>
         </div>
       </section>
-      {% endif %}
 
       <!-- Filter + Export Bar -->
       <section class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
         <form method="get" action="/" class="flex flex-wrap items-end gap-3">
           <input type="hidden" name="tab" value="results">
-          <div class="flex-1 min-w-[200px]">
+          <div class="flex-1 min-w-[220px]">
             <label class="block text-xs font-medium text-slate-600 mb-1">Tìm trong kết quả</label>
-            <input type="text" name="q" value="{{ filter_q }}" placeholder="Tiêu đề, mã gói thầu, bên mời thầu..."
+            <input type="text" name="q" value="{{ filter_q }}" placeholder="Tiêu đề, mã TBMT/KHLCNT, bên mời thầu..."
                    class="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-slate-600 mb-1">Nguồn</label>
-            <select name="source" class="px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white">
-              <option value="">Tất cả nguồn</option>
-              {% for src in all_sources %}
-              <option value="{{ src.value }}" {{ 'selected' if filter_source == src.value else '' }}>{{ sources_meta[src].label }}</option>
-              {% endfor %}
-            </select>
           </div>
           <div>
             <label class="block text-xs font-medium text-slate-600 mb-1">Loại tin</label>
             <select name="notice_type" class="px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white">
               <option value="">Tất cả loại</option>
               {% for nt in all_notice_types %}
-              <option value="{{ nt.value }}" {{ 'selected' if filter_notice_type == nt.value else '' }}>{{ nt.value }}</option>
+              <option value="{{ nt.value }}" {{ 'selected' if filter_notice_type == nt.value else '' }}>{{ notice_type_labels[nt] }}</option>
               {% endfor %}
             </select>
           </div>
@@ -182,18 +133,18 @@
         </form>
 
         <div class="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span class="text-slate-600">Hiển thị <strong>{{ tenders|length }}</strong> tin đấu thầu</span>
+          <span class="text-slate-600">Hiển thị <strong>{{ tenders|length }}</strong> tin đấu thầu từ <strong>muasamcong.mof.gov.vn</strong></span>
           <div class="flex flex-wrap items-center gap-2">
             <form method="post" action="/tenders/mark-all-seen">
               <button type="submit" class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer">
                 Đánh dấu tất cả đã xem
               </button>
             </form>
-            <a href="/export/csv?source={{ filter_source }}&notice_type={{ filter_notice_type }}&status={{ filter_status }}&q={{ filter_q }}"
+            <a href="/export/csv?notice_type={{ filter_notice_type | urlencode }}&status={{ filter_status | urlencode }}&q={{ filter_q | urlencode }}"
                class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-500 font-medium">
               Xuất CSV
             </a>
-            <a href="/export/xlsx?source={{ filter_source }}&notice_type={{ filter_notice_type }}&status={{ filter_status }}&q={{ filter_q }}"
+            <a href="/export/xlsx?notice_type={{ filter_notice_type | urlencode }}&status={{ filter_status | urlencode }}&q={{ filter_q | urlencode }}"
                class="px-3 py-1.5 rounded-lg bg-blue-600 text-white hover:bg-blue-500 font-medium">
               Xuất Excel (.xlsx)
             </a>
@@ -208,11 +159,10 @@
           <table class="min-w-full divide-y divide-slate-200 text-xs">
             <thead class="bg-slate-50 text-slate-600 uppercase tracking-wider">
               <tr>
-                <th class="px-3 py-3 text-left font-semibold">Nguồn</th>
                 <th class="px-3 py-3 text-left font-semibold">Loại</th>
                 <th class="px-3 py-3 text-left font-semibold">Mã</th>
-                <th class="px-3 py-3 text-left font-semibold min-w-[260px]">Tiêu đề</th>
-                <th class="px-3 py-3 text-left font-semibold min-w-[160px]">Bên mời thầu / Chủ TS</th>
+                <th class="px-3 py-3 text-left font-semibold min-w-[280px]">Tên gói thầu / Kế hoạch</th>
+                <th class="px-3 py-3 text-left font-semibold min-w-[180px]">Bên mời thầu / Chủ đầu tư</th>
                 <th class="px-3 py-3 text-left font-semibold">Giá</th>
                 <th class="px-3 py-3 text-left font-semibold">Ngày đăng</th>
                 <th class="px-3 py-3 text-left font-semibold">Hạn đóng thầu</th>
@@ -223,9 +173,6 @@
             <tbody class="divide-y divide-slate-100">
               {% for t in tenders %}
               <tr class="hover:bg-slate-50 {{ 'bg-blue-50/30' if t.status.value == 'new' else '' }}">
-                <td class="px-3 py-2.5 whitespace-nowrap font-medium text-slate-700">
-                  {{ sources_meta[t.source].short }}
-                </td>
                 <td class="px-3 py-2.5 whitespace-nowrap">
                   <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">{{ t.notice_type.value }}</span>
                 </td>
@@ -268,8 +215,8 @@
         </div>
         {% else %}
         <div class="p-10 text-center text-slate-500 text-sm">
-          <p class="font-medium text-slate-700 mb-1">Chưa có tin đấu thầu nào trong danh sách.</p>
-          <p>Hãy thêm từ khóa ở tab <a href="/?tab=rules" class="text-blue-600 underline">Cấu hình từ khóa</a> rồi bấm <strong>Quét thử ngay</strong> hoặc <a href="/?tab=import" class="text-blue-600 underline">Import CSV/Excel</a>.</p>
+          <p class="font-medium text-slate-700 mb-1">Chưa có tin đấu thầu nào từ muasamcong.mof.gov.vn.</p>
+          <p>Thêm từ khóa ở tab <a href="/?tab=rules" class="text-blue-600 underline">Cấu hình từ khóa</a>, sau đó dùng <strong>Extension Đấu Thầu Spy</strong> trên trình duyệt hoặc <a href="/?tab=import" class="text-blue-600 underline">Import CSV/Excel</a>.</p>
         </div>
         {% endif %}
       </section>
@@ -278,7 +225,6 @@
     {% elif active_tab == 'rules' %}
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <!-- Form -->
         <section class="lg:col-span-5 bg-white rounded-xl border border-slate-200 p-5 shadow-sm h-fit">
           <h2 class="text-base font-semibold text-slate-800 mb-4">
             {{ 'Sửa bộ lọc từ khóa' if editing_rule else 'Thêm bộ lọc từ khóa mới' }}
@@ -301,7 +247,7 @@
                 Từ khóa chính <span class="text-rose-600">*</span>
               </label>
               <textarea name="include_keywords" rows="3" required
-                        placeholder="Nhập mỗi từ khóa 1 dòng hoặc ngăn cách bằng dấu phẩy&#10;VD: phần mềm, camera, máy chủ, đấu giá đất"
+                        placeholder="Nhập mỗi từ khóa 1 dòng hoặc ngăn cách bằng dấu phẩy&#10;VD: phần mềm, camera, máy chủ, chuyển đổi số"
                         class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">{{ editing_rule.include_keywords | join(', ') if editing_rule else '' }}</textarea>
               <p class="text-xs text-slate-500 mt-1">Hỗ trợ khớp tự động cả có dấu lẫn không dấu (VD: "phan mem" khớp "phần mềm").</p>
             </div>
@@ -310,26 +256,12 @@
               <label class="block text-xs font-semibold text-slate-700 mb-1">Từ khóa loại trừ (exclude)</label>
               <input type="text" name="exclude_keywords"
                      value="{{ editing_rule.exclude_keywords | join(', ') if editing_rule else '' }}"
-                     placeholder="VD: thanh lý, bảo trì, văn phòng phẩm"
+                     placeholder="VD: bảo trì, gia hạn, văn phòng phẩm"
                      class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
             </div>
 
             <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1.5">Nguồn theo dõi</label>
-              <div class="space-y-1.5">
-                {% for src in all_sources %}
-                {% set checked = (not editing_rule) or (src in editing_rule.sources) %}
-                <label class="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" name="sources" value="{{ src.value }}" {{ 'checked' if checked else '' }}
-                         class="rounded border-slate-300 text-blue-600">
-                  <span>{{ sources_meta[src].label }}</span>
-                </label>
-                {% endfor %}
-              </div>
-            </div>
-
-            <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1.5">Loại thông tin</label>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">Loại thông tin trên muasamcong.mof.gov.vn</label>
               <div class="space-y-1.5">
                 {% for nt in all_notice_types %}
                 {% set checked = (not editing_rule) or (nt in editing_rule.notice_types) %}
@@ -364,11 +296,8 @@
           </form>
         </section>
 
-        <!-- Rules List -->
         <section class="lg:col-span-7 space-y-3">
-          <div class="flex items-center justify-between">
-            <h2 class="text-base font-semibold text-slate-800">Danh sách bộ lọc đã lưu ({{ rules|length }})</h2>
-          </div>
+          <h2 class="text-base font-semibold text-slate-800">Danh sách bộ lọc đã lưu ({{ rules|length }})</h2>
 
           {% if rules %}
             {% for r in rules %}
@@ -391,8 +320,7 @@
                     {% endfor %}
                   </div>
                   <div class="mt-2.5 flex flex-wrap items-center gap-3 text-xs text-slate-500">
-                    <span>Nguồn: <strong>{{ r.sources | map(attribute='value') | join(', ') }}</strong></span>
-                    <span>• Loại: <strong>{{ r.notice_types | map(attribute='value') | join(', ') }}</strong></span>
+                    <span>Loại: <strong>{{ r.notice_types | map(attribute='value') | join(', ') }}</strong></span>
                     <span>• Ngày: <strong>{{ (r.days_back ~ ' ngày') if r.days_back > 0 else 'Tất cả' }}</strong></span>
                   </div>
                 </div>
@@ -419,57 +347,49 @@
         </section>
       </div>
 
-    <!-- ==================== TAB 3: QUICK SEARCH & IMPORT ==================== -->
+    <!-- ==================== TAB 3: EXTENSION & IMPORT ==================== -->
     {% elif active_tab == 'import' %}
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <!-- Quick Browser Links -->
+        <!-- Chrome/Edge Extension Guide -->
         <section class="lg:col-span-6 bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
           <div>
-            <h2 class="text-base font-semibold text-slate-800">Mở nhanh cổng tìm kiếm trên trình duyệt</h2>
+            <h2 class="text-base font-semibold text-slate-800">Chrome / Edge Extension nội bộ (1 nút đồng bộ)</h2>
             <p class="text-xs text-slate-500 mt-1">
-              Với các cổng yêu cầu xác minh người dùng (reCAPTCHA / Cloudflare), bạn bấm mở trực tiếp trên trình duyệt thật rồi tải file Excel/CSV để import vào đây.
+              Bạn mở <strong>muasamcong.mof.gov.vn</strong> trên trình duyệt thật, tự xác minh &amp; tra cứu bình thường, rồi bấm 1 nút trên Extension để đẩy danh sách đang xem về app này.
             </p>
           </div>
 
-          {% for src in all_sources %}
-          <div class="rounded-lg border border-slate-200 p-3.5">
-            <div class="flex items-center justify-between mb-2">
-              <span class="font-semibold text-sm text-slate-800">{{ sources_meta[src].label }}</span>
-              <a href="{{ sources_meta[src].home_url }}" target="_blank" rel="noopener noreferrer"
-                 class="text-xs text-blue-600 hover:underline">Mở trang chủ ↗</a>
-            </div>
+          <ol class="list-decimal list-inside space-y-2 text-xs text-slate-700 bg-slate-50 rounded-lg p-3.5 border border-slate-200">
+            <li>Mở <code>edge://extensions</code> (hoặc <code>chrome://extensions</code>) trên trình duyệt.</li>
+            <li>Bật <strong>Developer mode</strong> (Chế độ dành cho nhà phát triển).</li>
+            <li>Bấm <strong>Load unpacked</strong> (Tải tiện ích đã giải nén) → chọn thư mục <code>extension</code> trong repo <code>dauthau-spy</code>.</li>
+            <li>Mở <a href="{{ source_meta.home_url }}" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline font-medium">muasamcong.mof.gov.vn ↗</a>, tìm kiếm TBMT/KHLCNT rồi bấm icon <strong>Đấu Thầu Spy</strong> → <strong>Đồng bộ trang này</strong>.</li>
+          </ol>
+
+          <div class="pt-1">
+            <p class="text-xs font-semibold text-slate-700 mb-2">Từ khóa đang bật (copy nhanh sang ô tìm kiếm):</p>
             <div class="flex flex-wrap gap-1.5">
-              {% for ql in quick_links[src] %}
+              {% for ql in quick_links %}
               <a href="{{ ql.url }}" target="_blank" rel="noopener noreferrer"
                  class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-blue-100 hover:text-blue-800 text-xs text-slate-700 transition">
                 {{ ql.keyword }} ↗
               </a>
               {% else %}
-              <span class="text-xs text-slate-400">Thêm bộ lọc từ khóa để tạo link tìm kiếm nhanh.</span>
+              <span class="text-xs text-slate-400">Chưa có từ khóa nào đang bật.</span>
               {% endfor %}
             </div>
           </div>
-          {% endfor %}
         </section>
 
         <!-- Import CSV / Excel Form -->
         <section class="lg:col-span-6 bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-          <h2 class="text-base font-semibold text-slate-800 mb-1">Import file CSV / Excel (.xlsx)</h2>
+          <h2 class="text-base font-semibold text-slate-800 mb-1">Hoặc Import file CSV / Excel (.xlsx)</h2>
           <p class="text-xs text-slate-500 mb-4">
-            Tự động nhận diện các cột phổ biến: <em>Mã TBMT/KHLCNT, Tên gói thầu/Tiêu đề, Bên mời thầu, Giá, Ngày đăng, Hạn đóng thầu, Link</em>. Tự động chống trùng lặp.
+            Tự động nhận diện các cột: <em>Mã TBMT/KHLCNT, Tên gói thầu, Bên mời thầu/Chủ đầu tư, Giá, Ngày đăng, Hạn đóng thầu, Link</em>.
           </p>
 
           <form method="post" action="/import" enctype="multipart/form-data" class="space-y-4 text-sm">
-            <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1">Nguồn dữ liệu</label>
-              <select name="source" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
-                {% for src in all_sources %}
-                <option value="{{ src.value }}">{{ sources_meta[src].label }}</option>
-                {% endfor %}
-              </select>
-            </div>
-
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">Loại tin mặc định (nếu file không có cột Loại tin)</label>
               <select name="default_notice_type" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
@@ -501,30 +421,33 @@
     {% elif active_tab == 'history' %}
 
       <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="p-4 border-b border-slate-100">
-          <h2 class="text-base font-semibold text-slate-800">Lịch sử các lần quét gần nhất</h2>
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+          <h2 class="text-base font-semibold text-slate-800">Lịch sử kiểm tra kết nối muasamcong.mof.gov.vn</h2>
+          <form method="post" action="/scan">
+            <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium cursor-pointer">
+              Kiểm tra kết nối ngay
+            </button>
+          </form>
         </div>
         {% if scan_runs %}
         <div class="divide-y divide-slate-100">
           {% for run in scan_runs %}
           <div class="p-4 text-xs space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="font-semibold text-slate-800">Lần quét #{{ run.run_id }} — {{ run.finished_at }}</span>
+              <span class="font-semibold text-slate-800">Lần #{{ run.run_id }} — {{ run.finished_at }}</span>
               <span class="text-slate-600">Tải {{ run.total_fetched }} • Khớp {{ run.total_matched }} • Mới {{ run.total_new }}</span>
             </div>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
-              {% for sr in run.sources %}
-              <div class="rounded border border-slate-200 p-2 bg-slate-50">
-                <div class="font-semibold text-slate-700">{{ sources_meta[sr.source].label }} ({{ sr.status.value }}, {{ sr.duration_ms }}ms)</div>
-                <div class="text-slate-600 mt-0.5">{{ sr.message }}</div>
-              </div>
-              {% endfor %}
+            {% for sr in run.sources %}
+            <div class="rounded border border-slate-200 p-2 bg-slate-50">
+              <div class="font-semibold text-slate-700">{{ source_meta.label }} ({{ sr.status.value }}, {{ sr.duration_ms }}ms)</div>
+              <div class="text-slate-600 mt-0.5">{{ sr.message }}</div>
             </div>
+            {% endfor %}
           </div>
           {% endfor %}
         </div>
         {% else %}
-        <div class="p-8 text-center text-sm text-slate-500">Chưa có lịch sử quét nào.</div>
+        <div class="p-8 text-center text-sm text-slate-500">Chưa có lịch sử kiểm tra nào.</div>
         {% endif %}
       </section>
 
@@ -532,7 +455,7 @@
   </main>
 
   <footer class="text-center text-xs text-slate-400 py-4 border-t border-slate-200 bg-white">
-    Đấu Thầu Spy • Phase 1 (Local SQLite) • Chỉ chạy trên 127.0.0.1
+    Đấu Thầu Spy • muasamcong.mof.gov.vn • Local SQLite (127.0.0.1)
   </footer>
 </body>
 </html>

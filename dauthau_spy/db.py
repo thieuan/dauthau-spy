@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sqlite3
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -92,10 +94,15 @@ class Database:
             self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_schema()
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextlib.contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
         conn = sqlite3.connect(self.db_path, timeout=15.0)
         conn.row_factory = sqlite3.Row
-        return conn
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
 
     def _init_schema(self) -> None:
         with self._connect() as conn:
@@ -191,13 +198,17 @@ class Database:
 
     @staticmethod
     def _row_to_rule(row: sqlite3.Row) -> KeywordRule:
+        valid_sources = {s.value for s in SourceId}
+        valid_types = {t.value for t in NoticeType}
+        parsed_sources = [SourceId(s) for s in json.loads(row["sources"]) if s in valid_sources]
+        parsed_types = [NoticeType(t) for t in json.loads(row["notice_types"]) if t in valid_types]
         return KeywordRule(
             id=row["id"],
             name=row["name"],
             include_keywords=json.loads(row["include_keywords"]),
             exclude_keywords=json.loads(row["exclude_keywords"]),
-            sources=[SourceId(s) for s in json.loads(row["sources"])],
-            notice_types=[NoticeType(t) for t in json.loads(row["notice_types"])],
+            sources=parsed_sources or [SourceId.MUASAMCONG],
+            notice_types=parsed_types or list(NoticeType),
             days_back=row["days_back"],
             enabled=bool(row["enabled"]),
             created_at=row["created_at"],
@@ -325,7 +336,13 @@ class Database:
 
         with self._connect() as conn:
             rows = conn.execute(sql, params).fetchall()
-        return [self._row_to_tender(r) for r in rows]
+        valid_sources = {s.value for s in SourceId}
+        valid_types = {t.value for t in NoticeType}
+        return [
+            self._row_to_tender(r)
+            for r in rows
+            if r["source"] in valid_sources and r["notice_type"] in valid_types
+        ]
 
     def set_tender_status(self, tender_id: int, status: TenderStatus) -> bool:
         with self._connect() as conn:
@@ -430,6 +447,7 @@ class Database:
         with self._connect() as conn:
             rows = conn.execute("SELECT * FROM scan_runs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         runs: list[ScanRunSummary] = []
+        valid_sources = {s.value for s in SourceId}
         for row in rows:
             raw_sources = json.loads(row["source_results"])
             src_list = [
@@ -444,6 +462,7 @@ class Database:
                     quick_search_urls=item.get("quick_search_urls", []),
                 )
                 for item in raw_sources
+                if item.get("source") in valid_sources
             ]
             runs.append(
                 ScanRunSummary(

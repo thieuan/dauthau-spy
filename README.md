@@ -1,28 +1,25 @@
-# Đấu Thầu Spy (Phase 1)
+# Đấu Thầu Spy — muasamcong.mof.gov.vn
 
-Ứng dụng desktop chạy local (`127.0.0.1`) bằng Python + FastAPI + SQLite để quản lý từ khóa theo dõi thông tin đấu thầu từ:
+Ứng dụng desktop chạy local (`127.0.0.1`) bằng Python + FastAPI + SQLite + Chrome/Edge Extension nội bộ để quản lý từ khóa, lọc và tổng hợp thông tin đấu thầu (`TBMT`, `KHLCNT`) từ **muasamcong.mof.gov.vn**.
 
-- `taisancong.vn` — quét tự động trực tiếp qua RSS công khai (Bán đấu giá, Đấu thầu, Niêm yết giá)
-- `muasamcong.mof.gov.vn` — mở nhanh trang tìm kiếm trên trình duyệt thật + Import CSV/Excel (do cổng áp dụng Google reCAPTCHA)
-- `dauthau.info` — mở nhanh trang tìm kiếm theo từ khóa + Import CSV/Excel (do cổng áp dụng Cloudflare Challenge Managed)
+## 1. Khởi chạy ứng dụng desktop
 
-## Cách chạy nhanh
-
-Click đúp file `start-app.bat` hoặc chạy bằng lệnh:
+Click đúp file `start-app.bat` hoặc chạy:
 
 ```powershell
 uv run dauthau-spy
 ```
 
-Ứng dụng sẽ tự động khởi động server local trên `127.0.0.1` và mở cửa sổ Edge/Chrome ở chế độ `--app` (giao diện desktop).
+Ứng dụng sẽ chạy tại `http://127.0.0.1:8765` và tự mở cửa sổ Edge/Chrome ở chế độ `--app`.
 
-Để chạy server không tự mở trình duyệt:
+## 2. Cài Chrome / Edge Extension nội bộ (đồng bộ 1 cú bấm)
 
-```powershell
-uv run dauthau-spy --no-browser
-```
+1. Mở `edge://extensions` (hoặc `chrome://extensions`).
+2. Bật **Developer mode** (Chế độ dành cho nhà phát triển).
+3. Bấm **Load unpacked** (Tải tiện ích đã giải nén) và chọn thư mục `extension/` trong repo này.
+4. Mở `muasamcong.mof.gov.vn`, tìm kiếm TBMT / KHLCNT như bình thường, sau đó bấm icon **Đấu Thầu Spy** → **Đồng bộ trang này** để gửi danh sách đang hiển thị về app local tự lọc từ khóa & chống trùng lặp.
 
-## Kiểm thử
+## 3. Kiểm thử
 
 ```powershell
 uv run ruff check dauthau_spy tests

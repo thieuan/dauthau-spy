@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import itertools
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -91,6 +92,7 @@ def _parse_date(value: object) -> datetime | None:
         "%Y-%m-%d %H:%M:%S",
         "%Y-%m-%d %H:%M",
         "%Y-%m-%d",
+        "%d/%m/%Y - %H:%M",
         "%d/%m/%Y %H:%M:%S",
         "%d/%m/%Y %H:%M",
         "%d/%m/%Y",
@@ -108,8 +110,6 @@ def _parse_notice_type(raw: str, default: NoticeType) -> NoticeType:
     norm = normalize_vi(raw)
     if "khlcnt" in norm or "ke hoach" in norm:
         return NoticeType.KHLCNT
-    if "dau gia" in norm or "tai san" in norm:
-        return NoticeType.DAU_GIA
     if "tbmt" in norm or "moi thau" in norm:
         return NoticeType.TBMT
     return default
@@ -126,10 +126,11 @@ def _read_csv_rows(content: bytes) -> tuple[list[str], list[list[object]]]:
     if text is None:
         raise ValueError("Không đọc được bảng mã file CSV.")
     reader = csv.reader(io.StringIO(text))
-    rows = list(reader)
-    if not rows:
+    header = next(reader, None)
+    if header is None:
         return [], []
-    return [str(c) for c in rows[0]], [list(r) for r in rows[1 : MAX_IMPORT_ROWS + 1]]
+    data_rows = [list(r) for r in itertools.islice(reader, MAX_IMPORT_ROWS)]
+    return [str(c) for c in header], data_rows
 
 
 def _read_xlsx_rows(content: bytes) -> tuple[list[str], list[list[object]]]:

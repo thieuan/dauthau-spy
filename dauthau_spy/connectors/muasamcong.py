@@ -58,8 +58,8 @@ class MuasamcongConnector(BaseConnector):
                         status=SourceScanStatus.BLOCKED_BOT_PROTECTION,
                         message=(
                             "muasamcong.mof.gov.vn yêu cầu xác minh Google reCAPTCHA cho API tìm kiếm. "
-                            "Hãy bấm 'Mở trình duyệt' để tra cứu trực tiếp, sau đó tải file Excel/CSV "
-                            "và nhập ở tab Import để lọc & lưu chống trùng lặp."
+                            "Hãy mở trang trên trình duyệt thật (Chrome/Edge), tra cứu rồi bấm nút "
+                            "trên Extension Đấu Thầu Spy (hoặc Import file CSV/Excel)."
                         ),
                         quick_search_urls=quick_urls,
                     )

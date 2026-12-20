@@ -1,4 +1,4 @@
-"""Core domain models and invariants for dauthau-spy."""
+"""Core domain models and invariants for dauthau-spy (muasamcong.mof.gov.vn)."""
 
 from __future__ import annotations
 
@@ -10,25 +10,18 @@ from urllib.parse import urlparse
 
 class SourceId(StrEnum):
     MUASAMCONG = "muasamcong"
-    TAISANCONG = "taisancong"
-    DAUTHAU_INFO = "dauthau_info"
 
 
 SOURCE_META: dict[SourceId, dict[str, str]] = {
     SourceId.MUASAMCONG: {
         "label": "muasamcong.mof.gov.vn",
         "short": "Mua sắm công",
-        "home_url": "https://muasamcong.mof.gov.vn/web/guest/contractor-selection",
-    },
-    SourceId.TAISANCONG: {
-        "label": "taisancong.vn",
-        "short": "Tài sản công",
-        "home_url": "https://taisancong.vn/niem-yet-gia-dau-gia-dau-thau/thong-tin-ban-dau-gia",
-    },
-    SourceId.DAUTHAU_INFO: {
-        "label": "dauthau.info",
-        "short": "Dauthau.info",
-        "home_url": "https://dauthau.info/",
+        "home_url": (
+            "https://muasamcong.mof.gov.vn/web/guest/contractor-selection"
+            "?p_p_id=egpportalcontractorselectionv2_WAR_egpportalcontractorselectionv2"
+            "&p_p_lifecycle=0&p_p_state=normal&p_p_mode=view"
+            "&_egpportalcontractorselectionv2_WAR_egpportalcontractorselectionv2_render=index"
+        ),
     },
 }
 
@@ -36,13 +29,11 @@ SOURCE_META: dict[SourceId, dict[str, str]] = {
 class NoticeType(StrEnum):
     TBMT = "TBMT"
     KHLCNT = "KHLCNT"
-    DAU_GIA = "DAU_GIA"
 
 
 NOTICE_TYPE_LABELS: dict[NoticeType, str] = {
     NoticeType.TBMT: "Thông báo mời thầu (TBMT)",
     NoticeType.KHLCNT: "Kế hoạch LCNT (KHLCNT)",
-    NoticeType.DAU_GIA: "Đấu giá tài sản công",
 }
 
 

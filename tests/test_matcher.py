@@ -1,11 +1,16 @@
 from datetime import UTC, datetime, timedelta
 
-from dauthau_spy.matcher import match_rule, match_tender_against_rules, normalize_vi, parse_keyword_list
+from dauthau_spy.matcher import (
+    match_rule,
+    match_tender_against_rules,
+    normalize_vi,
+    parse_keyword_list,
+)
 from dauthau_spy.models import KeywordRule, NoticeType, RawTender, SourceId
 
 
 def test_normalize_vi_handles_accents_and_d_stroke():
-    assert normalize_vi("Đấu giá Đất đai & Phần mềm") == "dau gia dat dai & phan mem"
+    assert normalize_vi("Đấu thầu Đất đai & Phần mềm") == "dau thau dat dai & phan mem"
     assert normalize_vi("  PHẦN   MỀM  ") == "phan mem"
 
 
@@ -21,37 +26,37 @@ def test_match_rule_accent_insensitive_and_exclude():
         name="IT",
         include_keywords=["phan mem", "camera"],
         exclude_keywords=["bao tri"],
-        sources=[SourceId.TAISANCONG],
+        sources=[SourceId.MUASAMCONG],
         notice_types=[NoticeType.TBMT],
         days_back=7,
         enabled=True,
     )
     ok_tender = RawTender(
-        source=SourceId.TAISANCONG,
+        source=SourceId.MUASAMCONG,
         notice_type=NoticeType.TBMT,
-        external_id="TSC-1",
+        external_id="IB260001-00",
         title="Mua sắm Phần mềm quản lý bệnh viện",
-        url="https://taisancong.vn/test-1.html",
+        url="https://muasamcong.mof.gov.vn/detail/1",
         published_at=now - timedelta(days=2),
     )
     assert match_rule(ok_tender, rule, now=now) == ["phan mem"]
 
     excluded_tender = RawTender(
-        source=SourceId.TAISANCONG,
+        source=SourceId.MUASAMCONG,
         notice_type=NoticeType.TBMT,
-        external_id="TSC-2",
+        external_id="IB260002-00",
         title="Bảo trì phần mềm quản lý",
-        url="https://taisancong.vn/test-2.html",
+        url="https://muasamcong.mof.gov.vn/detail/2",
         published_at=now - timedelta(days=1),
     )
     assert match_rule(excluded_tender, rule, now=now) == []
 
     old_tender = RawTender(
-        source=SourceId.TAISANCONG,
+        source=SourceId.MUASAMCONG,
         notice_type=NoticeType.TBMT,
-        external_id="TSC-3",
+        external_id="IB260003-00",
         title="Mua sắm phần mềm mới",
-        url="https://taisancong.vn/test-3.html",
+        url="https://muasamcong.mof.gov.vn/detail/3",
         published_at=now - timedelta(days=15),
     )
     assert match_rule(old_tender, rule, now=now) == []
@@ -61,7 +66,7 @@ def test_match_tender_against_multiple_rules():
     tender = RawTender(
         source=SourceId.MUASAMCONG,
         notice_type=NoticeType.KHLCNT,
-        external_id="PL-1",
+        external_id="PL260001",
         title="Kế hoạch mua camera giám sát và máy chủ",
         url="https://muasamcong.mof.gov.vn/1",
     )

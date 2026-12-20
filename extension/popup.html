@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Đấu Thầu Spy</title>
+  <style>
+    body {
+      font-family: "Segoe UI", system-ui, sans-serif;
+      width: 320px;
+      margin: 0;
+      padding: 14px;
+      background: #f8fafc;
+      color: #0f172a;
+      font-size: 13px;
+    }
+    h1 { font-size: 15px; margin: 0 0 4px 0; }
+    .sub { font-size: 11px; color: #64748b; margin-bottom: 12px; }
+    label { display: block; font-size: 11px; font-weight: 600; color: #334155; margin-bottom: 4px; }
+    input[type="text"] {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 6px 8px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 12px;
+      margin-bottom: 10px;
+    }
+    .check {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 400;
+      margin-bottom: 12px;
+      cursor: pointer;
+    }
+    button {
+      width: 100%;
+      padding: 9px 12px;
+      border: none;
+      border-radius: 7px;
+      background: #2563eb;
+      color: #fff;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button:hover { background: #1d4ed8; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .status {
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      line-height: 1.4;
+      display: none;
+    }
+    .status.ok { display: block; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+    .status.err { display: block; background: #fff1f2; border: 1px solid #fecdd3; color: #9f1239; }
+    .status.info { display: block; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; }
+    .footer { margin-top: 10px; text-align: right; font-size: 11px; }
+    .footer a { color: #2563eb; text-decoration: none; }
+    .footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <h1>Đấu Thầu Spy</h1>
+  <div class="sub">Đồng bộ kết quả đang xem trên muasamcong.mof.gov.vn</div>
+
+  <label for="serverUrl">Địa chỉ app local</label>
+  <input id="serverUrl" type="text" value="http://127.0.0.1:8765" />
+
+  <label class="check">
+    <input id="applyRules" type="checkbox" checked />
+    <span>Chỉ lưu tin khớp bộ lọc từ khóa đang bật</span>
+  </label>
+
+  <button id="syncBtn">Đồng bộ trang này</button>
+  <div id="status" class="status"></div>
+
+  <div class="footer">
+    <a id="openApp" href="http://127.0.0.1:8765/?tab=results" target="_blank">Mở Đấu Thầu Spy ↗</a>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

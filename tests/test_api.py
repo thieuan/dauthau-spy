@@ -1,104 +1,132 @@
-from datetime import UTC, datetime
-
 from fastapi.testclient import TestClient
 
 from dauthau_spy.connectors.base import BaseConnector, FetchOutcome
 from dauthau_spy.db import Database
-from dauthau_spy.models import KeywordRule, NoticeType, RawTender, SourceId, SourceScanStatus
+from dauthau_spy.models import KeywordRule, SourceId, SourceScanStatus
 from dauthau_spy.scanner import ScanService
 from dauthau_spy.web.app import create_app
 
 
-class _StubOkConnector(BaseConnector):
-    source_id = SourceId.TAISANCONG
+class _StubBlockedMscConnector(BaseConnector):
+    source_id = SourceId.MUASAMCONG
 
     def build_quick_search_urls(self, rules: list[KeywordRule]) -> list[dict[str, str]]:
-        return [{"keyword": "xe", "url": "https://taisancong.vn/tim-kiem?keyword=xe"}]
-
-    async def fetch(self, rules: list[KeywordRule]) -> FetchOutcome:
-        return FetchOutcome(
-            status=SourceScanStatus.OK,
-            message="Stub OK",
-            items=[
-                RawTender(
-                    source=SourceId.TAISANCONG,
-                    notice_type=NoticeType.DAU_GIA,
-                    external_id="TSC-777",
-                    title="Thông báo đấu giá xe ô tô chuyên dụng",
-                    url="https://taisancong.vn/xe-777.html",
-                    buyer="Cục Quản lý công sản",
-                    price="300.000.000 đồng",
-                    published_at=datetime.now(UTC),
-                )
-            ],
-            quick_search_urls=self.build_quick_search_urls(rules),
-        )
-
-
-class _StubBlockedConnector(BaseConnector):
-    def __init__(self, source_id: SourceId) -> None:
-        self.source_id = source_id
-
-    def build_quick_search_urls(self, rules: list[KeywordRule]) -> list[dict[str, str]]:
-        return [{"keyword": "xe", "url": "https://dauthau.info/"}]
+        return [{"keyword": "phần mềm", "url": "https://muasamcong.mof.gov.vn/web/guest/contractor-selection"}]
 
     async def fetch(self, rules: list[KeywordRule]) -> FetchOutcome:
         return FetchOutcome(
             status=SourceScanStatus.BLOCKED_BOT_PROTECTION,
-            message="Blocked by challenge",
+            message="Blocked by reCAPTCHA",
             quick_search_urls=self.build_quick_search_urls(rules),
         )
 
 
-def test_full_web_workflow(tmp_path):
+def test_full_muasamcong_and_extension_ingest_workflow(tmp_path):
     db_path = tmp_path / "app.db"
     db = Database(db_path)
-    scanner = ScanService(
-        db,
-        connectors={
-            SourceId.TAISANCONG: _StubOkConnector(),
-            SourceId.MUASAMCONG: _StubBlockedConnector(SourceId.MUASAMCONG),
-            SourceId.DAUTHAU_INFO: _StubBlockedConnector(SourceId.DAUTHAU_INFO),
-        },
-    )
+    scanner = ScanService(db, connectors={SourceId.MUASAMCONG: _StubBlockedMscConnector()})
     app = create_app(db_path=db_path, scan_service=scanner)
     client = TestClient(app)
 
     # 1. Health check
-    assert client.get("/api/health").json()["status"] == "ok"
+    health = client.get("/api/health").json()
+    assert health["status"] == "ok"
+    assert health["source"] == "muasamcong"
 
     # 2. Add keyword rule via form
     resp = client.post(
         "/rules",
         data={
-            "name": "Xe công",
-            "include_keywords": "xe o to",
-            "exclude_keywords": "xe may",
-            "sources": ["taisancong", "muasamcong", "dauthau_info"],
-            "notice_types": ["DAU_GIA", "TBMT"],
-            "days_back": "7",
+            "name": "Phần mềm",
+            "include_keywords": "phan mem",
+            "exclude_keywords": "bao tri",
+            "notice_types": ["TBMT", "KHLCNT"],
+            "days_back": "0",
         },
         follow_redirects=True,
     )
     assert resp.status_code == 200
-    assert "Xe công" in resp.text
+    assert "Phần mềm" in resp.text
 
-    # 3. Trigger manual scan
-    scan_resp = client.post("/scan", follow_redirects=True)
-    assert scan_resp.status_code == 200
-    assert "TSC-777" in scan_resp.text
-    assert "Cần mở trình duyệt" in scan_resp.text
+    # 3. Extension ingests visible items from muasamcong.mof.gov.vn
+    ext_origin = "chrome-extension://abcdefghijklmnopqrstuvwxyzabcdef"
+    ingest_resp = client.post(
+        "/api/ingest",
+        headers={"Origin": ext_origin},
+        json={
+            "apply_rules": True,
+            "items": [
+                {
+                    "external_id": "IB26000777-00",
+                    "title": "Cung cấp Phần mềm quản lý hồ sơ",
+                    "url": "https://muasamcong.mof.gov.vn/web/guest/contractor-selection?id=777",
+                    "notice_type": "TBMT",
+                    "buyer": "Sở Nội vụ",
+                    "price": "1.500.000.000 VNĐ",
+                    "published_at": "20/12/2026 - 09:15",
+                    "closing_at": "30/12/2026 - 14:00",
+                },
+                {
+                    "external_id": "IB26000778-00",
+                    "title": "Bảo trì phần mềm cũ",
+                    "url": "https://muasamcong.mof.gov.vn/web/guest/contractor-selection?id=778",
+                    "notice_type": "TBMT",
+                },
+                {
+                    "external_id": "PL26000779",
+                    "title": "Kế hoạch mua bàn ghế",
+                    "url": "javascript:alert(1)",
+                    "notice_type": "KHLCNT",
+                },
+            ],
+        },
+    )
+    assert ingest_resp.status_code == 200
+    assert ingest_resp.headers.get("access-control-allow-origin") == ext_origin
+    body = ingest_resp.json()
+    assert body["received"] == 3
+    assert body["matched"] == 1
+    assert body["new"] == 1
+    assert body["skipped"] == 2
 
-    # 4. Export CSV and XLSX
+    # 4. Duplicate ingest merges cleanly without creating duplicate row
+    dup_resp = client.post(
+        "/api/ingest",
+        json={
+            "apply_rules": True,
+            "items": [
+                {
+                    "external_id": "IB26000777-00",
+                    "title": "Cung cấp Phần mềm quản lý hồ sơ",
+                    "url": "https://muasamcong.mof.gov.vn/web/guest/contractor-selection?id=777",
+                    "notice_type": "TBMT",
+                }
+            ],
+        },
+    )
+    assert dup_resp.json()["new"] == 0
+    assert dup_resp.json()["duplicate"] == 1
+
+    # 5. Results page shows synced item
+    res_page = client.get("/?tab=results")
+    assert res_page.status_code == 200
+    assert "IB26000777-00" in res_page.text
+
+    # 6. Export CSV and XLSX
     csv_resp = client.get("/export/csv")
     assert csv_resp.status_code == 200
-    assert "TSC-777" in csv_resp.content.decode("utf-8-sig")
+    assert "IB26000777-00" in csv_resp.content.decode("utf-8-sig")
 
     xlsx_resp = client.get("/export/xlsx")
     assert xlsx_resp.status_code == 200
     assert xlsx_resp.content[:2] == b"PK"
 
-    # 5. Mark all seen
-    seen_resp = client.post("/tenders/mark-all-seen", follow_redirects=True)
-    assert seen_resp.status_code == 200
-    assert client.get("/api/health").json()["stats"]["tenders_new"] == 0
+    # 7. Corrupt xlsx upload returns clean flash redirect (not 500)
+    corrupt_resp = client.post(
+        "/import",
+        files={"file": ("broken.xlsx", b"not-a-valid-zip", "application/octet-stream")},
+        data={"default_notice_type": "TBMT", "apply_rules": "on"},
+        follow_redirects=False,
+    )
+    assert corrupt_resp.status_code == 303
+    assert "flash_kind=error" in corrupt_resp.headers["location"]
