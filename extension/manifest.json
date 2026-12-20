@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Đấu Thầu Spy — Đồng bộ muasamcong.mof.gov.vn",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Đọc TBMT/KHLCNT đang hiển thị trên muasamcong.mof.gov.vn (gồm Địa điểm, Lĩnh vực, Ngày đăng, Hạn đóng thầu, Giá) và đồng bộ về Đấu Thầu Spy local.",
   "permissions": ["activeTab", "scripting", "storage"],
   "host_permissions": [
@@ -9,6 +9,9 @@
     "http://127.0.0.1/*",
     "http://localhost/*"
   ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
     "default_popup": "popup.html",
     "default_title": "Đồng bộ trang này về Đấu Thầu Spy"

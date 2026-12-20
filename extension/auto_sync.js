@@ -106,17 +106,20 @@
         if (!items.length) return;
         const sig = items.map((i) => `${i.external_id}:${i.title}`).join("|");
         if (sig === lastSignature) return;
-        lastSignature = sig;
 
-        try {
-          await fetch(`${base}/api/ingest`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ items, apply_rules: Boolean(cfg.applyRules) }),
-          });
-        } catch {
-          // Local app may not be running; ignore silently in passive mode
-        }
+        chrome.runtime.sendMessage(
+          {
+            type: "PASSIVE_INGEST",
+            base,
+            items,
+            applyRules: Boolean(cfg.applyRules),
+          },
+          (resp) => {
+            if (!chrome.runtime.lastError && resp && resp.ok) {
+              lastSignature = sig;
+            }
+          }
+        );
       }
     );
   }

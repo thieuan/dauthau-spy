@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import logging
+
 import httpx
 
 from dauthau_spy.db import Database
 from dauthau_spy.models import ACTIVE_RADAR_STAGES, STAGE_LABELS, TenderRecord
 from dauthau_spy.scoring import compute_deadline_info
+
+# Prevent httpx INFO logs from ever printing Telegram bot token URLs.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 async def send_telegram_message(
