@@ -11,8 +11,9 @@ data/
 *.db-wal
 *.db-shm
 
-# Workspace agent skill directories (managed outside app repo)
+# Workspace agent skill directories & reference repos (managed outside app repo)
 .agents/
 mattpocock/
 swe-agents/
+deepspider-main/
 GEMINI.md
