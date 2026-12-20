@@ -8,7 +8,7 @@ import io
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
-from dauthau_spy.models import NOTICE_TYPE_LABELS, SOURCE_META, TenderRecord
+from dauthau_spy.models import NOTICE_TYPE_LABELS, SOURCE_META, STAGE_LABELS, TenderRecord
 
 EXPORT_HEADERS = [
     "Nguồn",
@@ -16,12 +16,14 @@ EXPORT_HEADERS = [
     "Mã gói thầu",
     "Tiêu đề",
     "Link gốc",
-    "Bên mời thầu / Chủ tài sản",
+    "Bên mời thầu / Chủ đầu tư",
+    "Địa điểm",
     "Giá",
     "Ngày đăng",
     "Hạn đóng thầu",
     "Từ khóa khớp",
-    "Trạng thái",
+    "Giai đoạn",
+    "Ghi chú",
     "Phát hiện lúc",
 ]
 
@@ -37,7 +39,7 @@ def _safe_cell(value: str) -> str:
 def _tender_to_row(t: TenderRecord) -> list[str]:
     source_label = SOURCE_META.get(t.source, {}).get("label", t.source.value)
     type_label = NOTICE_TYPE_LABELS.get(t.notice_type, t.notice_type.value)
-    status_label = "Mới" if t.status.value == "new" else "Đã xem"
+    stage_label = STAGE_LABELS.get(t.status, t.status.value)
     return [
         _safe_cell(source_label),
         _safe_cell(type_label),
@@ -45,11 +47,13 @@ def _tender_to_row(t: TenderRecord) -> list[str]:
         _safe_cell(t.title),
         _safe_cell(t.url),
         _safe_cell(t.buyer),
+        _safe_cell(t.location),
         _safe_cell(t.price),
         _safe_cell(t.published_at),
         _safe_cell(t.closing_at),
         _safe_cell(", ".join(t.matched_keywords)),
-        status_label,
+        stage_label,
+        _safe_cell(t.notes),
         t.first_seen_at,
     ]
 

@@ -6,7 +6,7 @@
   <style>
     body {
       font-family: "Segoe UI", system-ui, sans-serif;
-      width: 320px;
+      width: 330px;
       margin: 0;
       padding: 14px;
       background: #f8fafc;
@@ -30,7 +30,7 @@
       align-items: center;
       gap: 6px;
       font-weight: 400;
-      margin-bottom: 12px;
+      margin-bottom: 8px;
       cursor: pointer;
     }
     button {
@@ -43,6 +43,7 @@
       font-weight: 600;
       font-size: 13px;
       cursor: pointer;
+      margin-top: 4px;
     }
     button:hover { background: #1d4ed8; }
     button:disabled { opacity: 0.6; cursor: not-allowed; }
@@ -63,8 +64,8 @@
   </style>
 </head>
 <body>
-  <h1>Đấu Thầu Spy</h1>
-  <div class="sub">Đồng bộ kết quả đang xem trên muasamcong.mof.gov.vn</div>
+  <h1>Đấu Thầu Spy v0.2</h1>
+  <div class="sub">Đồng bộ TBMT/KHLCNT từ muasamcong.mof.gov.vn</div>
 
   <label for="serverUrl">Địa chỉ app local</label>
   <input id="serverUrl" type="text" value="http://127.0.0.1:8765" />
@@ -74,11 +75,16 @@
     <span>Chỉ lưu tin khớp bộ lọc từ khóa (bỏ tick = lưu hết)</span>
   </label>
 
-  <button id="syncBtn">Đồng bộ trang này</button>
+  <label class="check">
+    <input id="autoSync" type="checkbox" />
+    <span><strong>Tự đồng bộ khi chuyển trang</strong> (chỉ đọc lúc bạn đang xem)</span>
+  </label>
+
+  <button id="syncBtn">Đồng bộ trang này ngay</button>
   <div id="status" class="status"></div>
 
   <div class="footer">
-    <a id="openApp" href="http://127.0.0.1:8765/?tab=results" target="_blank">Mở Đấu Thầu Spy ↗</a>
+    <a id="openApp" href="http://127.0.0.1:8765/?tab=results" target="_blank" rel="noopener noreferrer">Mở Radar &amp; Pipeline ↗</a>
   </div>
 
   <script src="popup.js"></script>

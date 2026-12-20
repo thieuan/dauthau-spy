@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Đấu Thầu Spy — muasamcong.mof.gov.vn</title>
+  <title>Đấu Thầu Spy — Radar &amp; Pipeline dự thầu</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
@@ -16,24 +16,24 @@
 
   <!-- Top Desktop App Bar -->
   <header class="bg-slate-900 text-white shadow-sm sticky top-0 z-20">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
       <div class="flex items-center gap-3">
         <div class="w-9 h-9 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-lg shadow">
           ĐS
         </div>
         <div>
-          <h1 class="text-base font-semibold leading-tight">Đấu Thầu Spy</h1>
-          <p class="text-xs text-slate-400">Chuyên theo dõi muasamcong.mof.gov.vn (TBMT &amp; KHLCNT)</p>
+          <h1 class="text-base font-semibold leading-tight">Đấu Thầu Spy — Radar &amp; Pipeline</h1>
+          <p class="text-xs text-slate-400">muasamcong.mof.gov.vn • Chấm điểm 0–100 • Cảnh báo hạn đóng thầu</p>
         </div>
       </div>
 
       <div class="flex items-center gap-3">
-        <div class="hidden md:flex items-center gap-2.5 text-xs">
+        <div class="hidden md:flex items-center gap-2 text-xs">
           <span class="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700">
-            Bộ lọc bật: <strong class="text-blue-300">{{ stats.rules_active }}</strong>/{{ stats.rules_total }}
+            Mới: <strong class="text-emerald-400">{{ stats.tenders_new }}</strong>
           </span>
           <span class="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700">
-            Tin mới: <strong class="text-emerald-400">{{ stats.tenders_new }}</strong>
+            Đang làm HSDT: <strong class="text-amber-300">{{ stats.tenders_preparing }}</strong>
           </span>
           <span class="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700">
             Tổng tin: <strong>{{ stats.tenders_total }}</strong>
@@ -50,31 +50,34 @@
 
   <!-- Navigation Tabs -->
   <nav class="bg-white border-b border-slate-200">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 flex gap-6 text-sm">
-      <a href="/?tab=results"
-         class="py-3.5 {{ 'tab-btn-active' if active_tab == 'results' else 'tab-btn-idle' }}">
-        Kết quả đấu thầu
-        {% if stats.tenders_new > 0 %}
-        <span class="ml-1.5 px-2 py-0.5 text-xs rounded-full bg-emerald-100 text-emerald-700 font-semibold">{{ stats.tenders_new }} mới</span>
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 flex gap-6 text-sm overflow-x-auto">
+      <a href="/?tab=results&view={{ view_mode }}"
+         class="py-3.5 whitespace-nowrap {{ 'tab-btn-active' if active_tab == 'results' else 'tab-btn-idle' }}">
+        Radar &amp; Pipeline
+        {% if radar_urgent %}
+        <span class="ml-1.5 px-2 py-0.5 text-xs rounded-full bg-rose-100 text-rose-700 font-semibold">{{ radar_urgent|length }} gấp</span>
         {% endif %}
       </a>
       <a href="/?tab=rules"
-         class="py-3.5 {{ 'tab-btn-active' if active_tab == 'rules' else 'tab-btn-idle' }}">
-        Cấu hình từ khóa ({{ stats.rules_total }})
+         class="py-3.5 whitespace-nowrap {{ 'tab-btn-active' if active_tab == 'rules' else 'tab-btn-idle' }}">
+        Bộ lọc từ khóa ({{ stats.rules_total }})
+      </a>
+      <a href="/?tab=settings"
+         class="py-3.5 whitespace-nowrap {{ 'tab-btn-active' if active_tab == 'settings' else 'tab-btn-idle' }}">
+        Cài đặt Radar &amp; Telegram
+        {% if settings.telegram_enabled %}
+        <span class="ml-1 inline-block w-2 h-2 rounded-full bg-emerald-500"></span>
+        {% endif %}
       </a>
       <a href="/?tab=import"
-         class="py-3.5 {{ 'tab-btn-active' if active_tab == 'import' else 'tab-btn-idle' }}">
+         class="py-3.5 whitespace-nowrap {{ 'tab-btn-active' if active_tab == 'import' else 'tab-btn-idle' }}">
         Extension &amp; Import CSV/Excel
-      </a>
-      <a href="/?tab=history"
-         class="py-3.5 {{ 'tab-btn-active' if active_tab == 'history' else 'tab-btn-idle' }}">
-        Lịch sử kiểm tra ({{ scan_runs|length }})
       </a>
     </div>
   </nav>
 
   <!-- Main Content -->
-  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1 space-y-5">
+  <main class="max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 flex-1 space-y-5">
 
     {% if flash %}
     <div class="rounded-lg px-4 py-3 text-sm border flex items-center justify-between
@@ -82,33 +85,140 @@
       {% elif flash_kind == 'success' %}bg-emerald-50 border-emerald-200 text-emerald-800
       {% else %}bg-blue-50 border-blue-200 text-blue-800{% endif %}">
       <span>{{ flash }}</span>
-      <a href="/?tab={{ active_tab }}" class="text-xs underline opacity-75 hover:opacity-100 ml-4">Đóng</a>
+      <a href="/?tab={{ active_tab }}&view={{ view_mode }}" class="text-xs underline opacity-75 hover:opacity-100 ml-4">Đóng</a>
     </div>
     {% endif %}
 
-    <!-- ==================== TAB 1: RESULTS ==================== -->
+    <!-- ==================== TAB 1: RADAR & PIPELINE ==================== -->
     {% if active_tab == 'results' %}
 
-      <!-- Extension Quick Tip Banner -->
-      <section class="bg-blue-50/70 rounded-xl border border-blue-200 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div class="text-blue-950">
-          <strong>Đồng bộ nhanh từ muasamcong.mof.gov.vn:</strong>
-          Mở trang tìm kiếm trên Chrome/Edge → tra cứu bình thường → bấm nút <strong>Đồng bộ trang này</strong> trên Extension <strong>Đấu Thầu Spy</strong> để tự lọc từ khóa và lưu vào bảng dưới đây.
+      <!-- Deadline Radar Strip -->
+      {% if radar_urgent %}
+      <section class="bg-rose-50/70 rounded-xl border border-rose-200 p-4 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <h2 class="text-sm font-semibold text-rose-900">
+            Deadline Radar — {{ radar_urgent|length }} gói thầu sắp hết hạn đóng thầu (≤ 3 ngày)
+          </h2>
+          <a href="/?tab=settings" class="text-xs text-rose-700 hover:underline font-medium">Cấu hình cảnh báo Telegram →</a>
         </div>
-        <div class="flex items-center gap-2 shrink-0">
-          <a href="/?tab=import" class="px-3 py-1.5 rounded-lg bg-white border border-blue-300 text-blue-800 hover:bg-blue-100 font-medium">
-            Hướng dẫn cài Extension / Import
-          </a>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          {% for vm in radar_urgent[:6] %}
+          <div class="bg-white rounded-lg border p-3 text-xs flex flex-col justify-between gap-2
+            {{ 'border-rose-300 ring-1 ring-rose-200' if vm.deadline.urgency == 'critical' else 'border-amber-300' }}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="px-2 py-0.5 rounded-full font-semibold text-[11px]
+                {{ 'bg-rose-100 text-rose-800' if vm.deadline.urgency == 'critical' else 'bg-amber-100 text-amber-800' }}">
+                {{ vm.deadline.label }}
+              </span>
+              <span class="font-mono text-[11px] text-slate-500">{{ vm.tender.external_id }}</span>
+            </div>
+            <a href="/?tab=results&view={{ view_mode }}&detail_id={{ vm.tender.id }}"
+               class="font-medium text-slate-900 hover:text-blue-700 line-clamp-2">
+              {{ vm.tender.title }}
+            </a>
+            <div class="flex items-center justify-between text-[11px] text-slate-500">
+              <span>{{ stage_labels[vm.tender.status] }} • Điểm {{ vm.score.total }}/100</span>
+              <span>Checklist {{ vm.checklist_done }}/{{ vm.checklist_total }}</span>
+            </div>
+          </div>
+          {% endfor %}
         </div>
       </section>
+      {% endif %}
 
-      <!-- Filter + Export Bar -->
+      <!-- Detail Workspace Panel (when a tender is selected) -->
+      {% if detail_vm %}
+      {% set dt = detail_vm.tender %}
+      <section class="bg-white rounded-xl border-2 border-blue-200 p-5 shadow-md space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
+          <div>
+            <div class="flex flex-wrap items-center gap-2 mb-1">
+              <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-semibold">{{ dt.notice_type.value }}</span>
+              <span class="font-mono text-xs text-slate-600">{{ dt.external_id }}</span>
+              <span class="px-2 py-0.5 rounded-full text-xs font-semibold
+                {% if detail_vm.score.tier == 'high' %}bg-emerald-100 text-emerald-800
+                {% elif detail_vm.score.tier == 'medium' %}bg-amber-100 text-amber-800
+                {% else %}bg-slate-100 text-slate-700{% endif %}">
+                Match Score: {{ detail_vm.score.total }}/100
+              </span>
+              <span class="px-2 py-0.5 rounded-full text-xs font-medium
+                {% if detail_vm.deadline.urgency == 'critical' %}bg-rose-100 text-rose-800
+                {% elif detail_vm.deadline.urgency == 'warning' %}bg-amber-100 text-amber-800
+                {% elif detail_vm.deadline.urgency == 'expired' %}bg-slate-200 text-slate-600
+                {% else %}bg-blue-50 text-blue-700{% endif %}">
+                {{ detail_vm.deadline.label }}
+              </span>
+            </div>
+            <h2 class="text-base font-semibold text-slate-900">
+              {% if dt.url %}
+              <a href="{{ dt.url }}" target="_blank" rel="noopener noreferrer" class="text-blue-700 hover:underline">{{ dt.title }} ↗</a>
+              {% else %}
+              {{ dt.title }}
+              {% endif %}
+            </h2>
+            <p class="text-xs text-slate-600 mt-1">
+              <strong>Bên mời thầu:</strong> {{ dt.buyer or '—' }} •
+              <strong>Địa điểm:</strong> {{ dt.location or '—' }} •
+              <strong>Giá:</strong> {{ dt.price or 'Chưa cập nhật (mở trang chi tiết & bấm Extension để lấy)' }}
+            </p>
+            {% if detail_vm.score.reasons %}
+            <div class="mt-2 flex flex-wrap gap-1.5">
+              {% for rsn in detail_vm.score.reasons %}
+              <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px]">{{ rsn }}</span>
+              {% endfor %}
+            </div>
+            {% endif %}
+          </div>
+          <a href="/?tab=results&view={{ view_mode }}" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-600 hover:bg-slate-100">Đóng chi tiết ✕</a>
+        </div>
+
+        <form method="post" action="/tenders/{{ dt.id }}/workspace" class="grid grid-cols-1 lg:grid-cols-12 gap-5 text-sm">
+          <input type="hidden" name="view" value="{{ view_mode }}">
+          <div class="lg:col-span-5 space-y-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Giai đoạn Pipeline</label>
+              <select name="stage" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-sm">
+                {% for st in all_stages %}
+                <option value="{{ st.value }}" {{ 'selected' if dt.status == st else '' }}>{{ stage_labels[st] }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Ghi chú nội bộ (điều kiện tiên quyết, đối thủ, báo giá...)</label>
+              <textarea name="notes" rows="4" placeholder="Ghi chú nội bộ cho đội đấu thầu..."
+                        class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">{{ dt.notes }}</textarea>
+            </div>
+          </div>
+
+          <div class="lg:col-span-7 space-y-2.5">
+            <label class="block text-xs font-semibold text-slate-700">Checklist chuẩn bị HSDT</label>
+            <div class="space-y-1.5 bg-slate-50 rounded-lg p-3 border border-slate-200">
+              {% for item in dt.checklist %}
+              <label class="flex items-center gap-2.5 text-xs text-slate-800 cursor-pointer">
+                <input type="checkbox" name="checklist_done" value="{{ loop.index0 }}" {{ 'checked' if item.done else '' }}
+                       class="rounded border-slate-300 text-blue-600">
+                <span class="{{ 'line-through text-slate-400' if item.done else '' }}">{{ item.label }}</span>
+              </label>
+              {% endfor %}
+            </div>
+            <div class="pt-1 flex items-center justify-end gap-2">
+              <button type="submit" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold cursor-pointer">
+                Lưu tiến độ &amp; ghi chú
+              </button>
+            </div>
+          </div>
+        </form>
+      </section>
+      {% endif %}
+
+      <!-- Filter + View Switcher + Export Bar -->
       <section class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
         <form method="get" action="/" class="flex flex-wrap items-end gap-3">
           <input type="hidden" name="tab" value="results">
-          <div class="flex-1 min-w-[220px]">
-            <label class="block text-xs font-medium text-slate-600 mb-1">Tìm trong kết quả</label>
-            <input type="text" name="q" value="{{ filter_q }}" placeholder="Tiêu đề, mã TBMT/KHLCNT, bên mời thầu..."
+          <input type="hidden" name="view" value="{{ view_mode }}">
+          <div class="flex-1 min-w-[200px]">
+            <label class="block text-xs font-medium text-slate-600 mb-1">Tìm kiếm</label>
+            <input type="text" name="q" value="{{ filter_q }}" placeholder="Tiêu đề, mã TBMT/KHLCNT, bên mời thầu, địa điểm..."
                    class="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
           </div>
           <div>
@@ -116,30 +226,40 @@
             <select name="notice_type" class="px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white">
               <option value="">Tất cả loại</option>
               {% for nt in all_notice_types %}
-              <option value="{{ nt.value }}" {{ 'selected' if filter_notice_type == nt.value else '' }}>{{ notice_type_labels[nt] }}</option>
+              <option value="{{ nt.value }}" {{ 'selected' if filter_notice_type == nt.value else '' }}>{{ nt.value }}</option>
               {% endfor %}
             </select>
           </div>
           <div>
-            <label class="block text-xs font-medium text-slate-600 mb-1">Trạng thái</label>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Giai đoạn</label>
             <select name="status" class="px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white">
-              <option value="">Tất cả</option>
-              <option value="new" {{ 'selected' if filter_status == 'new' else '' }}>Mới</option>
-              <option value="seen" {{ 'selected' if filter_status == 'seen' else '' }}>Đã xem</option>
+              <option value="">Tất cả giai đoạn</option>
+              {% for st in all_stages %}
+              <option value="{{ st.value }}" {{ 'selected' if filter_status == st.value else '' }}>{{ stage_labels[st] }}</option>
+              {% endfor %}
             </select>
           </div>
           <button type="submit" class="px-3.5 py-1.5 text-sm rounded-lg bg-slate-800 text-white hover:bg-slate-700 cursor-pointer">Lọc</button>
-          <a href="/?tab=results" class="px-3 py-1.5 text-sm rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100">Xoá lọc</a>
+          <a href="/?tab=results&view={{ view_mode }}" class="px-3 py-1.5 text-sm rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100">Xoá lọc</a>
         </form>
 
         <div class="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span class="text-slate-600">Hiển thị <strong>{{ tenders|length }}</strong> tin đấu thầu từ <strong>muasamcong.mof.gov.vn</strong></span>
+          <div class="flex items-center gap-2">
+            <span class="text-slate-600">Chế độ xem:</span>
+            <div class="inline-flex rounded-lg border border-slate-300 overflow-hidden">
+              <a href="/?tab=results&view=table&notice_type={{ filter_notice_type | urlencode }}&status={{ filter_status | urlencode }}&q={{ filter_q | urlencode }}"
+                 class="px-3 py-1 font-medium {{ 'bg-slate-800 text-white' if view_mode == 'table' else 'bg-white text-slate-700 hover:bg-slate-50' }}">
+                Bảng chi tiết
+              </a>
+              <a href="/?tab=results&view=kanban&notice_type={{ filter_notice_type | urlencode }}&status={{ filter_status | urlencode }}&q={{ filter_q | urlencode }}"
+                 class="px-3 py-1 font-medium {{ 'bg-slate-800 text-white' if view_mode == 'kanban' else 'bg-white text-slate-700 hover:bg-slate-50' }}">
+                Kanban Board
+              </a>
+            </div>
+            <span class="text-slate-500 ml-1">({{ enriched_tenders|length }} gói)</span>
+          </div>
+
           <div class="flex flex-wrap items-center gap-2">
-            <form method="post" action="/tenders/mark-all-seen">
-              <button type="submit" class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer">
-                Đánh dấu tất cả đã xem
-              </button>
-            </form>
             <a href="/export/csv?notice_type={{ filter_notice_type | urlencode }}&status={{ filter_status | urlencode }}&q={{ filter_q | urlencode }}"
                class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-500 font-medium">
               Xuất CSV
@@ -152,31 +272,41 @@
         </div>
       </section>
 
-      <!-- Results Table -->
+      <!-- VIEW A: TABLE -->
+      {% if view_mode == 'table' %}
       <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        {% if tenders %}
+        {% if enriched_tenders %}
         <div class="overflow-x-auto">
           <table class="min-w-full divide-y divide-slate-200 text-xs">
             <thead class="bg-slate-50 text-slate-600 uppercase tracking-wider">
               <tr>
-                <th class="px-3 py-3 text-left font-semibold">Loại</th>
-                <th class="px-3 py-3 text-left font-semibold">Mã</th>
-                <th class="px-3 py-3 text-left font-semibold min-w-[280px]">Tên gói thầu / Kế hoạch</th>
-                <th class="px-3 py-3 text-left font-semibold min-w-[180px]">Bên mời thầu / Chủ đầu tư</th>
+                <th class="px-3 py-3 text-left font-semibold">Điểm</th>
+                <th class="px-3 py-3 text-left font-semibold">Mã / Loại</th>
+                <th class="px-3 py-3 text-left font-semibold min-w-[260px]">Tên gói thầu / Kế hoạch</th>
+                <th class="px-3 py-3 text-left font-semibold min-w-[160px]">Bên mời thầu &amp; Địa điểm</th>
                 <th class="px-3 py-3 text-left font-semibold">Giá</th>
-                <th class="px-3 py-3 text-left font-semibold">Ngày đăng</th>
                 <th class="px-3 py-3 text-left font-semibold">Hạn đóng thầu</th>
-                <th class="px-3 py-3 text-left font-semibold">Từ khóa khớp</th>
-                <th class="px-3 py-3 text-left font-semibold">Trạng thái</th>
+                <th class="px-3 py-3 text-left font-semibold">Giai đoạn</th>
+                <th class="px-3 py-3 text-left font-semibold">Hồ sơ</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
-              {% for t in tenders %}
-              <tr class="hover:bg-slate-50 {{ 'bg-blue-50/30' if t.status.value == 'new' else '' }}">
+              {% for vm in enriched_tenders %}
+              {% set t = vm.tender %}
+              <tr class="hover:bg-slate-50 {{ 'bg-blue-50/25' if t.status.value == 'new' else '' }}">
                 <td class="px-3 py-2.5 whitespace-nowrap">
-                  <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">{{ t.notice_type.value }}</span>
+                  <span title="{{ vm.score.reasons | join(' | ') }}"
+                        class="inline-flex items-center justify-center w-10 py-1 rounded-lg font-bold text-xs cursor-help
+                          {% if vm.score.tier == 'high' %}bg-emerald-100 text-emerald-800
+                          {% elif vm.score.tier == 'medium' %}bg-amber-100 text-amber-800
+                          {% else %}bg-slate-100 text-slate-600{% endif %}">
+                    {{ vm.score.total }}
+                  </span>
                 </td>
-                <td class="px-3 py-2.5 whitespace-nowrap font-mono text-[11px] text-slate-600">{{ t.external_id }}</td>
+                <td class="px-3 py-2.5 whitespace-nowrap">
+                  <div class="font-mono text-[11px] text-slate-700">{{ t.external_id }}</div>
+                  <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium">{{ t.notice_type.value }}</span>
+                </td>
                 <td class="px-3 py-2.5">
                   {% if t.url %}
                   <a href="{{ t.url }}" target="_blank" rel="noopener noreferrer"
@@ -186,27 +316,50 @@
                   {% else %}
                   <span class="font-medium text-slate-800">{{ t.title }}</span>
                   {% endif %}
-                </td>
-                <td class="px-3 py-2.5 text-slate-600">{{ t.buyer or '—' }}</td>
-                <td class="px-3 py-2.5 whitespace-nowrap text-slate-700">{{ t.price or '—' }}</td>
-                <td class="px-3 py-2.5 whitespace-nowrap text-slate-600">{{ t.published_at or '—' }}</td>
-                <td class="px-3 py-2.5 whitespace-nowrap text-slate-600">{{ t.closing_at or '—' }}</td>
-                <td class="px-3 py-2.5">
-                  <div class="flex flex-wrap gap-1">
+                  <div class="mt-1 flex flex-wrap gap-1">
                     {% for kw in t.matched_keywords %}
-                    <span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[11px]">{{ kw }}</span>
+                    <span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px]">{{ kw }}</span>
                     {% endfor %}
+                    {% if t.notes %}
+                    <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 text-[10px]">Có ghi chú</span>
+                    {% endif %}
                   </div>
                 </td>
+                <td class="px-3 py-2.5 text-slate-600">
+                  <div class="font-medium text-slate-700">{{ t.buyer or '—' }}</div>
+                  {% if t.location %}
+                  <div class="text-[11px] text-slate-500 mt-0.5">{{ t.location }}</div>
+                  {% endif %}
+                </td>
+                <td class="px-3 py-2.5 whitespace-nowrap text-slate-700 font-medium">{{ t.price or '—' }}</td>
                 <td class="px-3 py-2.5 whitespace-nowrap">
-                  <form method="post" action="/tenders/{{ t.id }}/toggle-status">
-                    <input type="hidden" name="current_status" value="{{ t.status.value }}">
-                    <button type="submit" class="px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer
-                      {% if t.status.value == 'new' %}bg-emerald-100 text-emerald-800 hover:bg-emerald-200
-                      {% else %}bg-slate-100 text-slate-600 hover:bg-slate-200{% endif %}">
-                      {{ 'Mới' if t.status.value == 'new' else 'Đã xem' }}
-                    </button>
+                  <span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold
+                    {% if vm.deadline.urgency == 'critical' %}bg-rose-100 text-rose-800
+                    {% elif vm.deadline.urgency == 'warning' %}bg-amber-100 text-amber-800
+                    {% elif vm.deadline.urgency == 'expired' %}bg-slate-200 text-slate-600
+                    {% else %}bg-slate-100 text-slate-700{% endif %}">
+                    {{ vm.deadline.label }}
+                  </span>
+                  {% if t.closing_at %}
+                  <div class="text-[10px] text-slate-400 mt-0.5">{{ t.closing_at }}</div>
+                  {% endif %}
+                </td>
+                <td class="px-3 py-2.5 whitespace-nowrap">
+                  <form method="post" action="/tenders/{{ t.id }}/stage">
+                    <input type="hidden" name="view" value="table">
+                    <select name="stage" onchange="this.form.submit()"
+                            class="px-2 py-1 text-[11px] rounded-md border border-slate-300 bg-white font-medium cursor-pointer">
+                      {% for st in all_stages %}
+                      <option value="{{ st.value }}" {{ 'selected' if t.status == st else '' }}>{{ stage_labels[st] }}</option>
+                      {% endfor %}
+                    </select>
                   </form>
+                </td>
+                <td class="px-3 py-2.5 whitespace-nowrap">
+                  <a href="/?tab=results&view=table&detail_id={{ t.id }}"
+                     class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 font-medium">
+                    Chi tiết ({{ vm.checklist_done }}/{{ vm.checklist_total }})
+                  </a>
                 </td>
               </tr>
               {% endfor %}
@@ -215,11 +368,77 @@
         </div>
         {% else %}
         <div class="p-10 text-center text-slate-500 text-sm">
-          <p class="font-medium text-slate-700 mb-1">Chưa có tin đấu thầu nào từ muasamcong.mof.gov.vn.</p>
-          <p>Thêm từ khóa ở tab <a href="/?tab=rules" class="text-blue-600 underline">Cấu hình từ khóa</a>, sau đó dùng <strong>Extension Đấu Thầu Spy</strong> trên trình duyệt hoặc <a href="/?tab=import" class="text-blue-600 underline">Import CSV/Excel</a>.</p>
+          <p class="font-medium text-slate-700 mb-1">Chưa có tin đấu thầu nào.</p>
+          <p>Dùng <strong>Extension Đấu Thầu Spy</strong> trên <code>muasamcong.mof.gov.vn</code> hoặc <a href="/?tab=import" class="text-blue-600 underline">Import CSV/Excel</a>.</p>
         </div>
         {% endif %}
       </section>
+
+      <!-- VIEW B: KANBAN BOARD -->
+      {% else %}
+      <section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 items-start">
+        {% for st in kanban_stages %}
+        <div class="bg-slate-100/90 rounded-xl border border-slate-200 p-2.5 space-y-2.5">
+          <div class="flex items-center justify-between px-1">
+            <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wide">{{ stage_labels[st] }}</h3>
+            <span class="px-2 py-0.5 rounded-full bg-white text-slate-700 text-[11px] font-semibold border border-slate-200">
+              {{ kanban_cols[st]|length }}
+            </span>
+          </div>
+
+          <div class="space-y-2">
+            {% for vm in kanban_cols[st] %}
+            {% set t = vm.tender %}
+            <div class="bg-white rounded-lg border border-slate-200 p-2.5 shadow-sm space-y-2 text-xs">
+              <div class="flex items-center justify-between gap-1">
+                <span class="px-1.5 py-0.5 rounded font-bold text-[10px]
+                  {% if vm.score.tier == 'high' %}bg-emerald-100 text-emerald-800
+                  {% elif vm.score.tier == 'medium' %}bg-amber-100 text-amber-800
+                  {% else %}bg-slate-100 text-slate-600{% endif %}">
+                  {{ vm.score.total }}đ
+                </span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-medium
+                  {% if vm.deadline.urgency == 'critical' %}bg-rose-100 text-rose-800
+                  {% elif vm.deadline.urgency == 'warning' %}bg-amber-100 text-amber-800
+                  {% else %}bg-slate-100 text-slate-600{% endif %}">
+                  {{ vm.deadline.label }}
+                </span>
+              </div>
+
+              <a href="/?tab=results&view=kanban&detail_id={{ t.id }}"
+                 class="font-semibold text-slate-900 hover:text-blue-700 block leading-snug">
+                {{ t.title }}
+              </a>
+
+              <div class="text-[11px] text-slate-500">
+                <div class="font-mono text-[10px] text-slate-400">{{ t.external_id }}</div>
+                {% if t.buyer %}<div>{{ t.buyer }}</div>{% endif %}
+                {% if t.price %}<div class="text-slate-700 font-medium mt-0.5">{{ t.price }}</div>{% endif %}
+              </div>
+
+              <div class="pt-1.5 border-t border-slate-100 flex items-center justify-between gap-1">
+                <span class="text-[10px] text-slate-500">HSDT {{ vm.checklist_done }}/{{ vm.checklist_total }}</span>
+                <form method="post" action="/tenders/{{ t.id }}/stage">
+                  <input type="hidden" name="view" value="kanban">
+                  <select name="stage" onchange="this.form.submit()"
+                          class="px-1.5 py-0.5 text-[10px] rounded border border-slate-300 bg-slate-50 cursor-pointer">
+                    {% for opt in all_stages %}
+                    <option value="{{ opt.value }}" {{ 'selected' if t.status == opt else '' }}>{{ stage_labels[opt] }}</option>
+                    {% endfor %}
+                  </select>
+                </form>
+              </div>
+            </div>
+            {% else %}
+            <div class="text-center text-[11px] text-slate-400 py-4 border border-dashed border-slate-300 rounded-lg">
+              Trống
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endfor %}
+      </section>
+      {% endif %}
 
     <!-- ==================== TAB 2: KEYWORD RULES ==================== -->
     {% elif active_tab == 'rules' %}
@@ -238,7 +457,7 @@
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">Tên nhóm (tuỳ chọn)</label>
               <input type="text" name="name" value="{{ editing_rule.name if editing_rule else '' }}"
-                     placeholder="VD: Phần mềm & Chuyển đổi số"
+                     placeholder="VD: Phòng cháy chữa cháy / Phần mềm"
                      class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
             </div>
 
@@ -247,9 +466,9 @@
                 Từ khóa chính <span class="text-rose-600">*</span>
               </label>
               <textarea name="include_keywords" rows="3" required
-                        placeholder="Nhập mỗi từ khóa 1 dòng hoặc ngăn cách bằng dấu phẩy&#10;VD: phần mềm, camera, máy chủ, chuyển đổi số"
+                        placeholder="Nhập mỗi từ khóa 1 dòng hoặc ngăn cách bằng dấu phẩy&#10;VD: phòng cháy chữa cháy, PCCC, báo cháy, STEM"
                         class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">{{ editing_rule.include_keywords | join(', ') if editing_rule else '' }}</textarea>
-              <p class="text-xs text-slate-500 mt-1">Hỗ trợ khớp tự động cả có dấu lẫn không dấu (VD: "phan mem" khớp "phần mềm").</p>
+              <p class="text-xs text-slate-500 mt-1">Tự động bỏ dấu &amp; bỏ qua dấu câu khi so khớp và cộng điểm Match Score (+25 đến +40đ).</p>
             </div>
 
             <div>
@@ -261,7 +480,7 @@
             </div>
 
             <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1.5">Loại thông tin trên muasamcong.mof.gov.vn</label>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">Loại thông tin</label>
               <div class="space-y-1.5">
                 {% for nt in all_notice_types %}
                 {% set checked = (not editing_rule) or (nt in editing_rule.notice_types) %}
@@ -276,7 +495,7 @@
 
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">Khoảng ngày đăng</label>
-              {% set cur_days = editing_rule.days_back if editing_rule else 7 %}
+              {% set cur_days = editing_rule.days_back if editing_rule else 30 %}
               <select name="days_back" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
                 <option value="7" {{ 'selected' if cur_days == 7 else '' }}>7 ngày gần nhất</option>
                 <option value="14" {{ 'selected' if cur_days == 14 else '' }}>14 ngày gần nhất</option>
@@ -341,57 +560,130 @@
             {% endfor %}
           {% else %}
             <div class="bg-white rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
-              Chưa có bộ lọc từ khóa nào. Hãy nhập từ khóa ở khung bên trái để bắt đầu theo dõi.
+              Chưa có bộ lọc từ khóa nào.
             </div>
           {% endif %}
         </section>
       </div>
 
-    <!-- ==================== TAB 3: EXTENSION & IMPORT ==================== -->
+    <!-- ==================== TAB 3: RADAR & TELEGRAM SETTINGS ==================== -->
+    {% elif active_tab == 'settings' %}
+
+      <form method="post" action="/settings" class="grid grid-cols-1 lg:grid-cols-12 gap-6 text-sm">
+        <section class="lg:col-span-6 bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <div>
+            <h2 class="text-base font-semibold text-slate-800">Tiêu chí chấm điểm Match Score (0–100)</h2>
+            <p class="text-xs text-slate-500 mt-1">Từ khóa (+40đ) • Tầm giá (+25đ) • Địa bàn ưu tiên (+20đ) • Thời gian làm HSDT (+15đ).</p>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Giá gói tối thiểu (triệu VNĐ)</label>
+              <input type="text" name="min_price_million" value="{{ (settings.min_price_vnd // 1000000) if settings.min_price_vnd else 0 }}"
+                     placeholder="VD: 500 (= 500 triệu)"
+                     class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Giá gói tối đa (triệu VNĐ, 0 = không giới hạn)</label>
+              <input type="text" name="max_price_million" value="{{ (settings.max_price_vnd // 1000000) if settings.max_price_vnd else 0 }}"
+                     placeholder="VD: 20000 (= 20 tỷ)"
+                     class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Tỉnh / Thành phố ưu tiên (+20 điểm)</label>
+            <input type="text" name="preferred_provinces" value="{{ settings.preferred_provinces | join(', ') }}"
+                   placeholder="VD: Hà Nội, Hồ Chí Minh, Hải Phòng, Bình Dương"
+                   class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Số ngày tối thiểu đủ làm HSDT (+15 điểm)</label>
+            <input type="number" name="min_days_left" min="1" max="60" value="{{ settings.min_days_left }}"
+                   class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+          </div>
+        </section>
+
+        <section class="lg:col-span-6 bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <div>
+            <h2 class="text-base font-semibold text-slate-800">Cảnh báo hạn đóng thầu qua Telegram Bot</h2>
+            <p class="text-xs text-slate-500 mt-1">Tự động nhắn Telegram mỗi 15 phút khi gói thầu đang theo dõi chạm mốc ≤ 3 ngày và ≤ 24 giờ (không gửi lặp).</p>
+          </div>
+
+          <label class="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-800">
+            <input type="checkbox" name="telegram_enabled" value="on" {{ 'checked' if settings.telegram_enabled else '' }}
+                   class="rounded border-slate-300 text-blue-600">
+            <span>Bật cảnh báo tự động qua Telegram</span>
+          </label>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">
+              Telegram Bot Token
+              {% if has_telegram_token %}<span class="text-emerald-600 font-normal">(đã lưu — để trống nếu giữ nguyên)</span>{% endif %}
+            </label>
+            <input type="password" name="telegram_bot_token" value="" autocomplete="new-password"
+                   placeholder="{{ '••••••••••••••••' if has_telegram_token else 'VD: 123456789:ABCdef...' }}"
+                   class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Telegram Chat ID</label>
+            <input type="text" name="telegram_chat_id" value="{{ settings.telegram_chat_id }}"
+                   placeholder="VD: -1001234567890 hoặc 987654321"
+                   class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+          </div>
+
+          <div class="pt-2 flex flex-wrap items-center gap-2">
+            <button type="submit" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium cursor-pointer">
+              Lưu cài đặt
+            </button>
+          </div>
+        </section>
+      </form>
+
+      <section class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center gap-3 text-xs">
+        <span class="font-semibold text-slate-700">Kiểm tra nhanh Telegram:</span>
+        <form method="post" action="/settings/test-telegram">
+          <button type="submit" class="px-3.5 py-1.5 rounded-lg border border-blue-300 bg-blue-50 text-blue-800 hover:bg-blue-100 font-medium cursor-pointer">
+            Gửi tin nhắn thử Telegram
+          </button>
+        </form>
+        <form method="post" action="/settings/run-alerts">
+          <button type="submit" class="px-3.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 font-medium cursor-pointer">
+            Quét &amp; gửi cảnh báo hạn đóng thầu ngay
+          </button>
+        </form>
+      </section>
+
+    <!-- ==================== TAB 4: EXTENSION & IMPORT ==================== -->
     {% elif active_tab == 'import' %}
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <!-- Chrome/Edge Extension Guide -->
         <section class="lg:col-span-6 bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
           <div>
-            <h2 class="text-base font-semibold text-slate-800">Chrome / Edge Extension nội bộ (1 nút đồng bộ)</h2>
+            <h2 class="text-base font-semibold text-slate-800">Chrome / Edge Extension v0.2.0</h2>
             <p class="text-xs text-slate-500 mt-1">
-              Bạn mở <strong>muasamcong.mof.gov.vn</strong> trên trình duyệt thật, tự xác minh &amp; tra cứu bình thường, rồi bấm 1 nút trên Extension để đẩy danh sách đang xem về app này.
+              Hỗ trợ lấy đủ <strong>Ngày đăng, Hạn đóng thầu, Địa điểm, Lĩnh vực</strong> ở trang danh sách, lấy <strong>Giá gói thầu</strong> ở trang chi tiết, và có công tắc <strong>Tự đồng bộ khi chuyển trang</strong>.
             </p>
           </div>
 
           <ol class="list-decimal list-inside space-y-2 text-xs text-slate-700 bg-slate-50 rounded-lg p-3.5 border border-slate-200">
-            <li>Mở <code>edge://extensions</code> (hoặc <code>chrome://extensions</code>) trên trình duyệt.</li>
-            <li>Bật <strong>Developer mode</strong> (Chế độ dành cho nhà phát triển).</li>
-            <li>Bấm <strong>Load unpacked</strong> (Tải tiện ích đã giải nén) → chọn thư mục <code>extension</code> trong repo <code>dauthau-spy</code>.</li>
-            <li>Mở <a href="{{ source_meta.home_url }}" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline font-medium">muasamcong.mof.gov.vn ↗</a>, tìm kiếm TBMT/KHLCNT rồi bấm icon <strong>Đấu Thầu Spy</strong> → <strong>Đồng bộ trang này</strong>.</li>
+            <li>Mở <code>edge://extensions</code> (hoặc <code>chrome://extensions</code>) → bật <strong>Developer mode</strong>.</li>
+            <li>Bấm <strong>Load unpacked</strong> (hoặc <strong>Reload 🔄</strong> nếu đã cài) cho thư mục <code>extension</code>.</li>
+            <li>Mở <a href="{{ source_meta.home_url }}" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline font-medium">muasamcong.mof.gov.vn ↗</a>, tra cứu bình thường → bấm <strong>Đồng bộ trang này</strong> (hoặc bật công tắc tự đồng bộ khi chuyển trang).</li>
           </ol>
-
-          <div class="pt-1">
-            <p class="text-xs font-semibold text-slate-700 mb-2">Từ khóa đang bật (copy nhanh sang ô tìm kiếm):</p>
-            <div class="flex flex-wrap gap-1.5">
-              {% for ql in quick_links %}
-              <a href="{{ ql.url }}" target="_blank" rel="noopener noreferrer"
-                 class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-blue-100 hover:text-blue-800 text-xs text-slate-700 transition">
-                {{ ql.keyword }} ↗
-              </a>
-              {% else %}
-              <span class="text-xs text-slate-400">Chưa có từ khóa nào đang bật.</span>
-              {% endfor %}
-            </div>
-          </div>
         </section>
 
-        <!-- Import CSV / Excel Form -->
         <section class="lg:col-span-6 bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
           <h2 class="text-base font-semibold text-slate-800 mb-1">Hoặc Import file CSV / Excel (.xlsx)</h2>
           <p class="text-xs text-slate-500 mb-4">
-            Tự động nhận diện các cột: <em>Mã TBMT/KHLCNT, Tên gói thầu, Bên mời thầu/Chủ đầu tư, Giá, Ngày đăng, Hạn đóng thầu, Link</em>.
+            Tự động nhận diện các cột phổ biến và chống trùng lặp theo mã TBMT/KHLCNT.
           </p>
 
           <form method="post" action="/import" enctype="multipart/form-data" class="space-y-4 text-sm">
             <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1">Loại tin mặc định (nếu file không có cột Loại tin)</label>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Loại tin mặc định</label>
               <select name="default_notice_type" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
                 {% for nt in all_notice_types %}
                 <option value="{{ nt.value }}">{{ notice_type_labels[nt] }}</option>
@@ -406,8 +698,8 @@
             </div>
 
             <label class="flex items-center gap-2 cursor-pointer text-xs text-slate-700">
-              <input type="checkbox" name="apply_rules" value="on" checked class="rounded border-slate-300 text-blue-600">
-              <span>Chỉ nhập các dòng khớp với bộ lọc từ khóa đang bật (bỏ tick để nhập toàn bộ file)</span>
+              <input type="checkbox" name="apply_rules" value="on" class="rounded border-slate-300 text-blue-600">
+              <span>Chỉ nhập các dòng khớp bộ lọc từ khóa (bỏ tick = nhập hết)</span>
             </label>
 
             <button type="submit" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium cursor-pointer">
@@ -417,45 +709,11 @@
         </section>
       </div>
 
-    <!-- ==================== TAB 4: SCAN HISTORY ==================== -->
-    {% elif active_tab == 'history' %}
-
-      <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
-          <h2 class="text-base font-semibold text-slate-800">Lịch sử kiểm tra kết nối muasamcong.mof.gov.vn</h2>
-          <form method="post" action="/scan">
-            <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium cursor-pointer">
-              Kiểm tra kết nối ngay
-            </button>
-          </form>
-        </div>
-        {% if scan_runs %}
-        <div class="divide-y divide-slate-100">
-          {% for run in scan_runs %}
-          <div class="p-4 text-xs space-y-2">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="font-semibold text-slate-800">Lần #{{ run.run_id }} — {{ run.finished_at }}</span>
-              <span class="text-slate-600">Tải {{ run.total_fetched }} • Khớp {{ run.total_matched }} • Mới {{ run.total_new }}</span>
-            </div>
-            {% for sr in run.sources %}
-            <div class="rounded border border-slate-200 p-2 bg-slate-50">
-              <div class="font-semibold text-slate-700">{{ source_meta.label }} ({{ sr.status.value }}, {{ sr.duration_ms }}ms)</div>
-              <div class="text-slate-600 mt-0.5">{{ sr.message }}</div>
-            </div>
-            {% endfor %}
-          </div>
-          {% endfor %}
-        </div>
-        {% else %}
-        <div class="p-8 text-center text-sm text-slate-500">Chưa có lịch sử kiểm tra nào.</div>
-        {% endif %}
-      </section>
-
     {% endif %}
   </main>
 
   <footer class="text-center text-xs text-slate-400 py-4 border-t border-slate-200 bg-white">
-    Đấu Thầu Spy • muasamcong.mof.gov.vn • Local SQLite (127.0.0.1)
+    Đấu Thầu Spy • Phase 2 (Radar &amp; Pipeline) • Local SQLite (127.0.0.1)
   </footer>
 </body>
 </html>

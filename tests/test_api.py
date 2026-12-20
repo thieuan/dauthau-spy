@@ -107,10 +107,44 @@ def test_full_muasamcong_and_extension_ingest_workflow(tmp_path):
     assert dup_resp.json()["new"] == 0
     assert dup_resp.json()["duplicate"] == 1
 
-    # 5. Results page shows synced item
-    res_page = client.get("/?tab=results")
+    # 5. Results page shows synced item in both table and kanban views
+    res_page = client.get("/?tab=results&view=table")
     assert res_page.status_code == 200
     assert "IB26000777-00" in res_page.text
+
+    kanban_page = client.get("/?tab=results&view=kanban")
+    assert kanban_page.status_code == 200
+    assert "IB26000777-00" in kanban_page.text
+
+    # 5b. Update tender workspace (stage + notes + checklist) and settings
+    tid = db.list_tenders()[0].id
+    ws_resp = client.post(
+        f"/tenders/{tid}/workspace",
+        data={"stage": "preparing", "notes": "Đã liên hệ NCC", "checklist_done": ["0", "1"]},
+        follow_redirects=True,
+    )
+    assert ws_resp.status_code == 200
+    updated = db.get_tender(tid)
+    assert updated is not None
+    assert updated.notes == "Đã liên hệ NCC"
+    assert sum(1 for c in updated.checklist if c.done) == 2
+
+    cfg_resp = client.post(
+        "/settings",
+        data={
+            "min_price_million": "500",
+            "max_price_million": "10000",
+            "preferred_provinces": "Hà Nội, Hải Phòng",
+            "min_days_left": "5",
+            "telegram_bot_token": "999:secret-token",
+            "telegram_chat_id": "-100999",
+            "telegram_enabled": "on",
+        },
+        follow_redirects=True,
+    )
+    assert cfg_resp.status_code == 200
+    # Security: raw bot token must never be echoed back into HTML
+    assert "999:secret-token" not in cfg_resp.text
 
     # 6. Export CSV and XLSX
     csv_resp = client.get("/export/csv")

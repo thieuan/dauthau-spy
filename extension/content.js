@@ -1,7 +1,6 @@
 /* Injected on-demand via chrome.scripting.executeScript when user clicks Sync in popup.
- * Supports BOTH:
- *  1. Search results list page (.content__body__left__item) -> extracts Code, Title, Buyer, Published Date, Closing Date, Price (if shown)
- *  2. Detail page (.infomation__content / detail-v2) -> extracts Price (Giá gói thầu / Dự toán), Dates, Buyer and merges into existing record
+ * Extracts list cards (.content__body__left__item) or detail page (.infomation__content),
+ * including location (Địa điểm) and field_name (Lĩnh vực) for Match Score.
  */
 (() => {
   function cleanText(el) {
@@ -42,7 +41,6 @@
           sib = sib.nextElementSibling;
         }
         if (vals.length === 2) {
-          // muasamcong renders <h5>HH:MM</h5> then <h5>DD/MM/YYYY</h5>
           if (/^\d{1,2}:\d{2}$/.test(vals[0]) && /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(vals[1])) {
             return `${vals[1]} ${vals[0]}`;
           }
@@ -105,6 +103,8 @@
         lowerCode.includes("khlcnt") || lowerCode.includes("kế hoạch") ? "KHLCNT" : "TBMT";
 
       const buyer = extractH6ByLabel(card, ["Bên mời thầu", "Chủ đầu tư"]);
+      const location = extractH6ByLabel(card, ["Địa điểm"]).replace(/;\s*$/, "");
+      const fieldName = extractH6ByLabel(card, ["Lĩnh vực"]);
       const publishedAt = extractH6ByLabel(card, [
         "Ngày đăng tải thông báo",
         "Ngày đăng tải KQLCNT",
@@ -129,6 +129,8 @@
         notice_type: noticeType,
         buyer,
         price,
+        location,
+        field_name: fieldName,
         published_at: publishedAt,
         closing_at: closingAt,
       });
@@ -185,6 +187,8 @@
         : "TBMT";
 
     const buyer = pick(["bên mời thầu", "chủ đầu tư"]);
+    const location = pick(["địa điểm thực hiện gói thầu", "địa điểm"]);
+    const fieldName = pick(["lĩnh vực"]);
     const price = pick([
       "giá gói thầu",
       "dự toán gói thầu",
@@ -196,10 +200,7 @@
       "thời điểm đăng tải",
       "ngày phê duyệt",
     ]);
-    const closingAt = pick([
-      "thời điểm đóng thầu",
-      "hạn đóng thầu",
-    ]);
+    const closingAt = pick(["thời điểm đóng thầu", "hạn đóng thầu"]);
 
     return [
       {
@@ -209,6 +210,8 @@
         notice_type: noticeType,
         buyer,
         price,
+        location,
+        field_name: fieldName,
         published_at: publishedAt,
         closing_at: closingAt,
       },

@@ -1,4 +1,4 @@
-"""Core domain models and invariants for dauthau-spy (muasamcong.mof.gov.vn)."""
+"""Core domain models and invariants for dauthau-spy (Phase 2: Radar & Pipeline)."""
 
 from __future__ import annotations
 
@@ -39,7 +39,47 @@ NOTICE_TYPE_LABELS: dict[NoticeType, str] = {
 
 class TenderStatus(StrEnum):
     NEW = "new"
-    SEEN = "seen"
+    EVALUATING = "evaluating"
+    PREPARING = "preparing"
+    SUBMITTED = "submitted"
+    WON = "won"
+    LOST = "lost"
+    IGNORED = "ignored"
+
+
+STAGE_LABELS: dict[TenderStatus, str] = {
+    TenderStatus.NEW: "Mới",
+    TenderStatus.EVALUATING: "Thẩm định",
+    TenderStatus.PREPARING: "Đang làm HSDT",
+    TenderStatus.SUBMITTED: "Đã nộp",
+    TenderStatus.WON: "Trúng thầu",
+    TenderStatus.LOST: "Trượt",
+    TenderStatus.IGNORED: "Bỏ qua",
+}
+
+ACTIVE_RADAR_STAGES: set[TenderStatus] = {
+    TenderStatus.NEW,
+    TenderStatus.EVALUATING,
+    TenderStatus.PREPARING,
+}
+
+DEFAULT_CHECKLIST_ITEMS: list[str] = [
+    "Đọc kỹ HSMT & yêu cầu kỹ thuật",
+    "Khảo sát / lấy báo giá nhà cung cấp",
+    "Chuẩn bị bảo lãnh dự thầu & tài chính",
+    "Hoàn thiện hồ sơ năng lực & kinh nghiệm",
+    "Kiểm tra & nộp HSDT trước hạn",
+]
+
+
+def parse_tender_status(raw: str) -> TenderStatus:
+    """Map legacy 'seen' status to EVALUATING so existing Phase 1 DBs upgrade smoothly."""
+    if raw == "seen":
+        return TenderStatus.EVALUATING
+    try:
+        return TenderStatus(raw)
+    except ValueError:
+        return TenderStatus.NEW
 
 
 class SourceScanStatus(StrEnum):
@@ -58,6 +98,23 @@ def sanitize_http_url(url: str | None) -> str:
     if parsed.scheme.lower() in {"http", "https"} and parsed.netloc:
         return trimmed
     return ""
+
+
+@dataclass(slots=True)
+class ChecklistItem:
+    label: str
+    done: bool = False
+
+
+@dataclass(slots=True)
+class AppSettings:
+    min_price_vnd: int = 0
+    max_price_vnd: int = 0
+    preferred_provinces: list[str] = field(default_factory=list)
+    min_days_left: int = 5
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
+    telegram_enabled: bool = False
 
 
 @dataclass(slots=True)
@@ -83,6 +140,8 @@ class RawTender:
     url: str
     buyer: str = ""
     price: str = ""
+    location: str = ""
+    field_name: str = ""
     published_at: datetime | None = None
     closing_at: datetime | None = None
     summary: str = ""
@@ -105,6 +164,11 @@ class TenderRecord:
     status: TenderStatus
     first_seen_at: str
     last_seen_at: str
+    location: str = ""
+    field_name: str = ""
+    notes: str = ""
+    checklist: list[ChecklistItem] = field(default_factory=list)
+    alerted_milestones: list[str] = field(default_factory=list)
     notified_at: str | None = None
 
 

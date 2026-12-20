@@ -1,9 +1,12 @@
-"""FastAPI application for dauthau-spy desktop web UI (muasamcong.mof.gov.vn)."""
+"""FastAPI application for dauthau-spy (Phase 2: Radar, Pipeline & Telegram Alerts)."""
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import hashlib
 import zipfile
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
@@ -16,6 +19,7 @@ from fastapi.templating import Jinja2Templates
 from openpyxl.utils.exceptions import InvalidFileException
 from pydantic import BaseModel, Field
 
+from dauthau_spy.alerts import check_and_send_deadline_alerts, send_telegram_message
 from dauthau_spy.db import Database
 from dauthau_spy.exporter import export_tenders_csv, export_tenders_xlsx
 from dauthau_spy.importer import (
@@ -26,29 +30,38 @@ from dauthau_spy.importer import (
 )
 from dauthau_spy.matcher import match_tender_against_rules, parse_keyword_list
 from dauthau_spy.models import (
+    ACTIVE_RADAR_STAGES,
+    DEFAULT_CHECKLIST_ITEMS,
     NOTICE_TYPE_LABELS,
     SOURCE_META,
+    STAGE_LABELS,
+    AppSettings,
+    ChecklistItem,
     KeywordRule,
     NoticeType,
     RawTender,
     SourceId,
     TenderStatus,
+    parse_tender_status,
     sanitize_http_url,
 )
 from dauthau_spy.scanner import ScanAlreadyRunningError, ScanService
+from dauthau_spy.scoring import compute_deadline_info, score_tender
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 
 
 class IngestItem(BaseModel):
-    external_id: str = ""
+    external_id: str = Field(default="", max_length=120)
     title: str = Field(..., min_length=1, max_length=1000)
-    url: str = ""
-    notice_type: str = "TBMT"
-    buyer: str = ""
-    price: str = ""
-    published_at: str = ""
-    closing_at: str = ""
+    url: str = Field(default="", max_length=2000)
+    notice_type: str = Field(default="TBMT", max_length=40)
+    buyer: str = Field(default="", max_length=500)
+    price: str = Field(default="", max_length=120)
+    location: str = Field(default="", max_length=300)
+    field_name: str = Field(default="", max_length=200)
+    published_at: str = Field(default="", max_length=80)
+    closing_at: str = Field(default="", max_length=80)
 
 
 class IngestPayload(BaseModel):
@@ -59,8 +72,36 @@ class IngestPayload(BaseModel):
 def create_app(
     db_path: str | Path = "data/dauthau_spy.db",
     scan_service: ScanService | None = None,
+    enable_background_alerts: bool = True,
 ) -> FastAPI:
-    app = FastAPI(title="Đấu Thầu Spy — muasamcong.mof.gov.vn", docs_url="/api/docs")
+    db = Database(db_path)
+    scanner = scan_service or ScanService(db)
+    templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        task: asyncio.Task[None] | None = None
+        if enable_background_alerts:
+            async def _alert_loop() -> None:
+                while True:
+                    await asyncio.sleep(900)  # Check every 15 minutes
+                    with contextlib.suppress(Exception):
+                        await check_and_send_deadline_alerts(db)
+
+            task = asyncio.create_task(_alert_loop())
+        try:
+            yield
+        finally:
+            if task is not None:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+
+    app = FastAPI(
+        title="Đấu Thầu Spy — Radar & Pipeline (muasamcong.mof.gov.vn)",
+        docs_url="/api/docs",
+        lifespan=lifespan,
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origin_regex=(
@@ -70,28 +111,14 @@ def create_app(
         allow_headers=["Content-Type"],
     )
 
-    db = Database(db_path)
-    scanner = scan_service or ScanService(db)
-    templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
-
     app.state.db = db
     app.state.scanner = scanner
 
-    def _base_context(request: Request, rules: list[KeywordRule]) -> dict[str, object]:
-        active_rules = [r for r in rules if r.enabled]
-        msc_connector = scanner.connectors.get(SourceId.MUASAMCONG)
-        quick_links = msc_connector.build_quick_search_urls(active_rules) if msc_connector else []
-        return {
-            "request": request,
-            "source_meta": SOURCE_META[SourceId.MUASAMCONG],
-            "notice_type_labels": NOTICE_TYPE_LABELS,
-            "all_notice_types": list(NoticeType),
-            "stats": db.count_stats(),
-            "quick_links": quick_links,
-        }
-
-    def _redirect(tab: str, flash: str = "", flash_kind: str = "info") -> RedirectResponse:
-        params = {"tab": tab}
+    def _redirect(tab: str, flash: str = "", flash_kind: str = "info", **extra: str) -> RedirectResponse:
+        params: dict[str, str] = {"tab": tab}
+        for k, v in extra.items():
+            if v:
+                params[k] = v
         if flash:
             params["flash"] = flash
             params["flash_kind"] = flash_kind
@@ -101,41 +128,104 @@ def create_app(
     async def index(
         request: Request,
         tab: str = Query(default=""),
+        view: str = Query(default="table"),
         notice_type: str = Query(default=""),
         status: str = Query(default=""),
         q: str = Query(default=""),
         edit_rule_id: int | None = Query(default=None),
+        detail_id: int | None = Query(default=None),
         flash: str = Query(default=""),
         flash_kind: str = Query(default="info"),
     ) -> HTMLResponse:
         rules = db.list_rules()
+        settings = db.get_settings()
         tenders = db.list_tenders(
             source=SourceId.MUASAMCONG.value,
             notice_type=notice_type or None,
             status=status or None,
             q=q or None,
         )
-        scan_runs = db.list_scan_runs(limit=20)
-        latest_run = scan_runs[0] if scan_runs else None
-        active_tab = tab or ("rules" if not rules else "results")
+
+        # Compute Match Score + Deadline Info for every visible tender
+        enriched: list[dict[str, object]] = []
+        radar_urgent: list[dict[str, object]] = []
+        kanban_cols: dict[TenderStatus, list[dict[str, object]]] = {st: [] for st in TenderStatus}
+
+        for t in tenders:
+            ms = score_tender(t, settings)
+            dl = compute_deadline_info(t.closing_at)
+            done_cnt = sum(1 for c in t.checklist if c.done)
+            total_cl = len(t.checklist) or 1
+            row_vm = {
+                "tender": t,
+                "score": ms,
+                "deadline": dl,
+                "checklist_done": done_cnt,
+                "checklist_total": len(t.checklist),
+                "checklist_pct": int((done_cnt / total_cl) * 100),
+            }
+            enriched.append(row_vm)
+            kanban_cols[t.status].append(row_vm)
+            if t.status in ACTIVE_RADAR_STAGES and dl.urgency in {"critical", "warning"}:
+                radar_urgent.append(row_vm)
+
+        radar_urgent.sort(key=lambda x: x["deadline"].hours_left or 9999)  # type: ignore[union-attr]
+        enriched.sort(
+            key=lambda x: (
+                0 if x["tender"].status == TenderStatus.NEW else 1,  # type: ignore[union-attr]
+                -x["score"].total,  # type: ignore[union-attr]
+            )
+        )
+
+        detail_vm = None
+        if detail_id is not None:
+            dt_rec = db.get_tender(detail_id)
+            if dt_rec is not None:
+                detail_vm = {
+                    "tender": dt_rec,
+                    "score": score_tender(dt_rec, settings),
+                    "deadline": compute_deadline_info(dt_rec.closing_at),
+                }
+
+        active_rules = [r for r in rules if r.enabled]
+        msc_connector = scanner.connectors.get(SourceId.MUASAMCONG)
+        quick_links = msc_connector.build_quick_search_urls(active_rules) if msc_connector else []
+        active_tab = tab or ("rules" if not rules and not tenders else "results")
         editing_rule = db.get_rule(edit_rule_id) if edit_rule_id else None
 
-        ctx = _base_context(request, rules)
-        ctx.update(
-            {
-                "active_tab": active_tab,
-                "rules": rules,
-                "editing_rule": editing_rule,
-                "tenders": tenders,
-                "scan_runs": scan_runs,
-                "latest_run": latest_run,
-                "filter_notice_type": notice_type,
-                "filter_status": status,
-                "filter_q": q,
-                "flash": flash,
-                "flash_kind": flash_kind,
-            }
-        )
+        ctx = {
+            "request": request,
+            "source_meta": SOURCE_META[SourceId.MUASAMCONG],
+            "notice_type_labels": NOTICE_TYPE_LABELS,
+            "all_notice_types": list(NoticeType),
+            "all_stages": list(TenderStatus),
+            "stage_labels": STAGE_LABELS,
+            "kanban_stages": [
+                TenderStatus.NEW,
+                TenderStatus.EVALUATING,
+                TenderStatus.PREPARING,
+                TenderStatus.SUBMITTED,
+                TenderStatus.WON,
+                TenderStatus.LOST,
+            ],
+            "stats": db.count_stats(),
+            "quick_links": quick_links,
+            "active_tab": active_tab,
+            "view_mode": "kanban" if view == "kanban" else "table",
+            "rules": rules,
+            "editing_rule": editing_rule,
+            "enriched_tenders": enriched,
+            "kanban_cols": kanban_cols,
+            "radar_urgent": radar_urgent,
+            "detail_vm": detail_vm,
+            "settings": settings,
+            "has_telegram_token": bool(settings.telegram_bot_token),
+            "filter_notice_type": notice_type,
+            "filter_status": status,
+            "filter_q": q,
+            "flash": flash,
+            "flash_kind": flash_kind,
+        }
         return templates.TemplateResponse(request, "index.html", ctx)
 
     # --- Keyword Rules CRUD ---
@@ -194,6 +284,105 @@ def create_app(
         db.delete_rule(rule_id)
         return _redirect("rules", "Đã xoá bộ lọc từ khóa.", "info")
 
+    # --- Pipeline Stage, Notes & Checklist ---
+
+    @app.post("/tenders/{tender_id}/stage")
+    async def update_tender_stage(
+        tender_id: int,
+        stage: Annotated[str, Form()],
+        view: Annotated[str, Form()] = "table",
+    ) -> RedirectResponse:
+        new_status = parse_tender_status(stage)
+        db.set_tender_status(tender_id, new_status)
+        return _redirect("results", view=view)
+
+    @app.post("/tenders/{tender_id}/workspace")
+    async def update_tender_workspace(
+        tender_id: int,
+        stage: Annotated[str, Form()] = "evaluating",
+        notes: Annotated[str, Form()] = "",
+        checklist_done: Annotated[list[str] | None, Form()] = None,
+        view: Annotated[str, Form()] = "table",
+    ) -> RedirectResponse:
+        existing = db.get_tender(tender_id)
+        if existing is None:
+            raise HTTPException(status_code=404, detail="Không tìm thấy gói thầu.")
+
+        done_indices = {int(i) for i in (checklist_done or []) if i.isdigit()}
+        base_labels = [c.label for c in existing.checklist] or DEFAULT_CHECKLIST_ITEMS
+        new_checklist = [
+            ChecklistItem(label=lbl, done=(idx in done_indices))
+            for idx, lbl in enumerate(base_labels)
+        ]
+        db.update_tender_workspace(
+            tender_id,
+            status=parse_tender_status(stage),
+            notes=notes,
+            checklist=new_checklist,
+        )
+        return _redirect(
+            "results",
+            "Đã lưu tiến độ & ghi chú gói thầu.",
+            "success",
+            view=view,
+            detail_id=str(tender_id),
+        )
+
+    @app.post("/tenders/mark-all-seen")
+    async def mark_all_seen() -> RedirectResponse:
+        updated = db.mark_all_seen()
+        return _redirect("results", f"Đã chuyển {updated} tin Mới sang Thẩm định.", "info")
+
+    # --- Settings (Scoring & Telegram Alerts) ---
+
+    @app.post("/settings")
+    async def save_settings(
+        min_price_million: Annotated[str, Form()] = "0",
+        max_price_million: Annotated[str, Form()] = "0",
+        preferred_provinces: Annotated[str, Form()] = "",
+        min_days_left: Annotated[int, Form()] = 5,
+        telegram_bot_token: Annotated[str, Form()] = "",
+        telegram_chat_id: Annotated[str, Form()] = "",
+        telegram_enabled: Annotated[str | None, Form()] = None,
+    ) -> RedirectResponse:
+        current = db.get_settings()
+
+        def _parse_mil(val: str) -> int:
+            cleaned = val.strip().replace(",", ".").replace(" ", "")
+            try:
+                return max(0, int(float(cleaned) * 1_000_000))
+            except ValueError:
+                return 0
+
+        token_to_save = telegram_bot_token.strip() or current.telegram_bot_token
+        updated = AppSettings(
+            min_price_vnd=_parse_mil(min_price_million),
+            max_price_vnd=_parse_mil(max_price_million),
+            preferred_provinces=parse_keyword_list(preferred_provinces),
+            min_days_left=max(0, min(90, min_days_left)),
+            telegram_bot_token=token_to_save,
+            telegram_chat_id=telegram_chat_id.strip(),
+            telegram_enabled=(telegram_enabled == "on"),
+        )
+        db.save_settings(updated)
+        return _redirect("settings", "Đã lưu cấu hình Radar & Telegram.", "success")
+
+    @app.post("/settings/test-telegram")
+    async def test_telegram() -> RedirectResponse:
+        settings = db.get_settings()
+        ok, msg = await send_telegram_message(
+            settings.telegram_bot_token,
+            settings.telegram_chat_id,
+            "✅ Đấu Thầu Spy đã kết nối Telegram thành công! "
+            "Bạn sẽ nhận cảnh báo khi gói thầu sắp đóng thầu (≤ 3 ngày / ≤ 24h).",
+        )
+        return _redirect("settings", msg, "success" if ok else "error")
+
+    @app.post("/settings/run-alerts")
+    async def run_alerts_now() -> RedirectResponse:
+        sent, msg = await check_and_send_deadline_alerts(db)
+        return _redirect("settings", msg, "success" if sent > 0 else "info")
+
     # --- Manual Scan ---
 
     @app.post("/scan")
@@ -207,22 +396,6 @@ def create_app(
             f"khớp {summary.total_matched} tin ({summary.total_new} tin mới)."
         )
         return _redirect("results", msg, "info")
-
-    # --- Tender status actions ---
-
-    @app.post("/tenders/{tender_id}/toggle-status")
-    async def toggle_tender_status(
-        tender_id: int,
-        current_status: Annotated[str, Form()] = "new",
-    ) -> RedirectResponse:
-        new_status = TenderStatus.SEEN if current_status == "new" else TenderStatus.NEW
-        db.set_tender_status(tender_id, new_status)
-        return _redirect("results")
-
-    @app.post("/tenders/mark-all-seen")
-    async def mark_all_seen() -> RedirectResponse:
-        updated = db.mark_all_seen()
-        return _redirect("results", f"Đã đánh dấu {updated} tin là đã xem.", "info")
 
     # --- Import CSV / Excel ---
 
@@ -277,6 +450,8 @@ def create_app(
                 url=safe_url,
                 buyer=item.buyer.strip(),
                 price=item.price.strip(),
+                location=item.location.strip(),
+                field_name=item.field_name.strip(),
                 published_at=_parse_date(item.published_at),
                 closing_at=_parse_date(item.closing_at),
             )
@@ -304,8 +479,8 @@ def create_app(
                 "duplicate": matched - new_count,
                 "skipped": skipped,
                 "message": (
-                    f"Đã nhận {len(payload.items)} tin: khớp {matched} "
-                    f"({new_count} tin mới, {matched - new_count} trùng, {skipped} bỏ qua)."
+                    f"Đã nhận {len(payload.items)} tin: lưu {matched} "
+                    f"({new_count} tin mới, {matched - new_count} cập nhật/trùng, {skipped} bỏ qua)."
                 ),
             }
         )
@@ -342,8 +517,6 @@ def create_app(
                 headers={"Content-Disposition": f'attachment; filename="muasamcong_{stamp}.xlsx"'},
             )
         raise HTTPException(status_code=400, detail="Định dạng xuất không hợp lệ (csv hoặc xlsx).")
-
-    # --- Health API ---
 
     @app.get("/api/health")
     async def health() -> JSONResponse:

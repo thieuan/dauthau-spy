@@ -2,6 +2,7 @@ const syncBtn = document.getElementById("syncBtn");
 const statusEl = document.getElementById("status");
 const serverInput = document.getElementById("serverUrl");
 const applyRulesInput = document.getElementById("applyRules");
+const autoSyncInput = document.getElementById("autoSync");
 const openAppLink = document.getElementById("openApp");
 
 function setStatus(text, kind) {
@@ -17,12 +18,48 @@ function getBaseUrl() {
   return raw;
 }
 
+function savePrefs() {
+  if (!chrome.storage || !chrome.storage.local) return;
+  chrome.storage.local.set({
+    serverUrl: serverInput.value.trim() || "http://127.0.0.1:8765",
+    applyRules: applyRulesInput.checked,
+    autoSync: autoSyncInput.checked,
+  });
+}
+
+if (chrome.storage && chrome.storage.local) {
+  chrome.storage.local.get(
+    { serverUrl: "http://127.0.0.1:8765", applyRules: false, autoSync: false },
+    (cfg) => {
+      serverInput.value = cfg.serverUrl || "http://127.0.0.1:8765";
+      applyRulesInput.checked = Boolean(cfg.applyRules);
+      autoSyncInput.checked = Boolean(cfg.autoSync);
+      try {
+        openAppLink.href = `${getBaseUrl()}/?tab=results`;
+      } catch {
+        // ignore
+      }
+    }
+  );
+}
+
 serverInput.addEventListener("input", () => {
+  savePrefs();
   try {
     openAppLink.href = `${getBaseUrl()}/?tab=results`;
   } catch {
     // ignore while typing
   }
+});
+applyRulesInput.addEventListener("change", savePrefs);
+autoSyncInput.addEventListener("change", () => {
+  savePrefs();
+  setStatus(
+    autoSyncInput.checked
+      ? "Đã bật tự đồng bộ khi bạn chuyển trang trên muasamcong.mof.gov.vn."
+      : "Đã tắt tự đồng bộ — dùng nút bấm tay khi cần.",
+    "info"
+  );
 });
 
 syncBtn.addEventListener("click", async () => {
@@ -33,7 +70,7 @@ syncBtn.addEventListener("click", async () => {
     const baseUrl = getBaseUrl();
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab || !tab.id || !tab.url || !tab.url.startsWith("https://muasamcong.mof.gov.vn/")) {
-      setStatus("Vui lòng mở trang tìm kiếm trên muasamcong.mof.gov.vn trước khi bấm đồng bộ.", "err");
+      setStatus("Vui lòng mở trang tìm kiếm hoặc chi tiết trên muasamcong.mof.gov.vn trước khi bấm đồng bộ.", "err");
       return;
     }
 

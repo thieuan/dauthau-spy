@@ -1,4 +1,4 @@
-"""SQLite persistence layer for keyword rules, scan history, and deduplicated tenders."""
+"""SQLite persistence layer with idempotent Phase 2 migrations."""
 
 from __future__ import annotations
 
@@ -10,6 +10,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from dauthau_spy.models import (
+    DEFAULT_CHECKLIST_ITEMS,
+    AppSettings,
+    ChecklistItem,
     KeywordRule,
     NoticeType,
     RawTender,
@@ -19,6 +22,7 @@ from dauthau_spy.models import (
     SourceScanStatus,
     TenderRecord,
     TenderStatus,
+    parse_tender_status,
     sanitize_http_url,
 )
 
@@ -58,21 +62,39 @@ CREATE TABLE IF NOT EXISTS tenders (
     url TEXT NOT NULL,
     buyer TEXT NOT NULL DEFAULT '',
     price TEXT NOT NULL DEFAULT '',
+    location TEXT NOT NULL DEFAULT '',
+    field_name TEXT NOT NULL DEFAULT '',
     published_at TEXT NOT NULL DEFAULT '',
     closing_at TEXT NOT NULL DEFAULT '',
     matched_keywords TEXT NOT NULL DEFAULT '[]',
     matched_rule_ids TEXT NOT NULL DEFAULT '[]',
     status TEXT NOT NULL DEFAULT 'new',
+    notes TEXT NOT NULL DEFAULT '',
+    checklist TEXT NOT NULL DEFAULT '[]',
+    alerted_milestones TEXT NOT NULL DEFAULT '[]',
     first_seen_at TEXT NOT NULL,
     last_seen_at TEXT NOT NULL,
     notified_at TEXT,
     UNIQUE(source, external_id)
 );
 
+CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_tenders_source ON tenders(source);
 CREATE INDEX IF NOT EXISTS idx_tenders_status ON tenders(status);
 CREATE INDEX IF NOT EXISTS idx_tenders_first_seen ON tenders(first_seen_at DESC);
 """
+
+_TENDER_MIGRATION_COLUMNS: list[tuple[str, str]] = [
+    ("location", "TEXT NOT NULL DEFAULT ''"),
+    ("field_name", "TEXT NOT NULL DEFAULT ''"),
+    ("notes", "TEXT NOT NULL DEFAULT ''"),
+    ("checklist", "TEXT NOT NULL DEFAULT '[]'"),
+    ("alerted_milestones", "TEXT NOT NULL DEFAULT '[]'"),
+]
 
 
 def _utc_now_iso() -> str:
@@ -85,6 +107,13 @@ def _fmt_dt(dt: datetime | None) -> str:
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=UTC)
     return dt.astimezone(UTC).strftime("%Y-%m-%d %H:%M")
+
+
+def _default_checklist_json() -> str:
+    return json.dumps(
+        [{"label": item, "done": False} for item in DEFAULT_CHECKLIST_ITEMS],
+        ensure_ascii=False,
+    )
 
 
 class Database:
@@ -107,6 +136,53 @@ class Database:
     def _init_schema(self) -> None:
         with self._connect() as conn:
             conn.executescript(SCHEMA_SQL)
+            existing_cols = {
+                row["name"] for row in conn.execute("PRAGMA table_info(tenders)").fetchall()
+            }
+            for col_name, col_def in _TENDER_MIGRATION_COLUMNS:
+                if col_name not in existing_cols:
+                    conn.execute(f"ALTER TABLE tenders ADD COLUMN {col_name} {col_def}")
+
+    # --- App Settings (Radar Scoring & Telegram) ---
+
+    def get_settings(self) -> AppSettings:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT key, value FROM app_settings").fetchall()
+        kv = {r["key"]: r["value"] for r in rows}
+        provinces: list[str] = []
+        if "preferred_provinces" in kv:
+            try:
+                provinces = json.loads(kv["preferred_provinces"])
+            except json.JSONDecodeError:
+                provinces = []
+        return AppSettings(
+            min_price_vnd=int(kv.get("min_price_vnd", "0") or 0),
+            max_price_vnd=int(kv.get("max_price_vnd", "0") or 0),
+            preferred_provinces=provinces,
+            min_days_left=int(kv.get("min_days_left", "5") or 5),
+            telegram_bot_token=kv.get("telegram_bot_token", ""),
+            telegram_chat_id=kv.get("telegram_chat_id", ""),
+            telegram_enabled=kv.get("telegram_enabled", "0") == "1",
+        )
+
+    def save_settings(self, settings: AppSettings) -> AppSettings:
+        pairs = {
+            "min_price_vnd": str(max(0, int(settings.min_price_vnd))),
+            "max_price_vnd": str(max(0, int(settings.max_price_vnd))),
+            "preferred_provinces": json.dumps(settings.preferred_provinces, ensure_ascii=False),
+            "min_days_left": str(max(0, min(90, int(settings.min_days_left)))),
+            "telegram_bot_token": settings.telegram_bot_token.strip(),
+            "telegram_chat_id": settings.telegram_chat_id.strip(),
+            "telegram_enabled": "1" if settings.telegram_enabled else "0",
+        }
+        with self._connect() as conn:
+            for k, v in pairs.items():
+                conn.execute(
+                    "INSERT INTO app_settings (key, value) VALUES (?, ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    (k, v),
+                )
+        return self.get_settings()
 
     # --- Keyword Rules ---
 
@@ -215,7 +291,7 @@ class Database:
             updated_at=row["updated_at"],
         )
 
-    # --- Tenders (Deduplicated) ---
+    # --- Tenders (Deduplicated + Pipeline) ---
 
     def upsert_tender(
         self,
@@ -241,9 +317,10 @@ class Database:
                     """
                     INSERT INTO tenders
                         (source, notice_type, external_id, title, url, buyer, price,
-                         published_at, closing_at, matched_keywords, matched_rule_ids,
-                         status, first_seen_at, last_seen_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                         location, field_name, published_at, closing_at,
+                         matched_keywords, matched_rule_ids, status, checklist,
+                         first_seen_at, last_seen_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         tender.source.value,
@@ -253,11 +330,14 @@ class Database:
                         safe_url,
                         tender.buyer.strip(),
                         tender.price.strip(),
+                        tender.location.strip(),
+                        tender.field_name.strip(),
                         pub_str,
                         close_str,
                         json.dumps(matched_keywords, ensure_ascii=False),
                         json.dumps(matched_rule_ids),
                         TenderStatus.NEW.value,
+                        _default_checklist_json(),
                         now,
                         now,
                     ),
@@ -265,7 +345,6 @@ class Database:
                 assert cur.lastrowid is not None
                 return True, cur.lastrowid
 
-            # Merge newly matched keywords/rule_ids without losing previous ones
             old_kws = json.loads(existing["matched_keywords"])
             merged_kws = list(dict.fromkeys([*old_kws, *matched_keywords]))
             old_rids = json.loads(existing["matched_rule_ids"])
@@ -278,6 +357,8 @@ class Database:
                     url = COALESCE(NULLIF(?, ''), url),
                     buyer = COALESCE(NULLIF(?, ''), buyer),
                     price = COALESCE(NULLIF(?, ''), price),
+                    location = COALESCE(NULLIF(?, ''), location),
+                    field_name = COALESCE(NULLIF(?, ''), field_name),
                     published_at = COALESCE(NULLIF(?, ''), published_at),
                     closing_at = COALESCE(NULLIF(?, ''), closing_at),
                     matched_keywords = ?,
@@ -290,6 +371,8 @@ class Database:
                     safe_url,
                     tender.buyer.strip(),
                     tender.price.strip(),
+                    tender.location.strip(),
+                    tender.field_name.strip(),
                     pub_str,
                     close_str,
                     json.dumps(merged_kws, ensure_ascii=False),
@@ -299,6 +382,13 @@ class Database:
                 ),
             )
             return False, existing["id"]
+
+    def get_tender(self, tender_id: int) -> TenderRecord | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM tenders WHERE id = ?", (tender_id,)).fetchone()
+        if not row:
+            return None
+        return self._row_to_tender(row)
 
     def list_tenders(
         self,
@@ -319,12 +409,18 @@ class Database:
             clauses.append("notice_type = ?")
             params.append(notice_type)
         if status:
-            clauses.append("status = ?")
-            params.append(status)
+            if status == TenderStatus.EVALUATING.value:
+                clauses.append("status IN ('evaluating', 'seen')")
+            else:
+                clauses.append("status = ?")
+                params.append(status)
         if q:
-            clauses.append("(title LIKE ? OR external_id LIKE ? OR buyer LIKE ? OR matched_keywords LIKE ?)")
+            clauses.append(
+                "(title LIKE ? OR external_id LIKE ? OR buyer LIKE ? "
+                "OR location LIKE ? OR matched_keywords LIKE ?)"
+            )
             like = f"%{q.strip()}%"
-            params.extend([like, like, like, like])
+            params.extend([like, like, like, like, like])
 
         where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
         sql = (
@@ -346,32 +442,93 @@ class Database:
 
     def set_tender_status(self, tender_id: int, status: TenderStatus) -> bool:
         with self._connect() as conn:
-            cur = conn.execute("UPDATE tenders SET status = ? WHERE id = ?", (status.value, tender_id))
+            cur = conn.execute(
+                "UPDATE tenders SET status = ? WHERE id = ?",
+                (status.value, tender_id),
+            )
             return cur.rowcount > 0
+
+    def update_tender_workspace(
+        self,
+        tender_id: int,
+        *,
+        status: TenderStatus,
+        notes: str,
+        checklist: list[ChecklistItem],
+    ) -> bool:
+        serialized = json.dumps(
+            [{"label": c.label, "done": c.done} for c in checklist],
+            ensure_ascii=False,
+        )
+        with self._connect() as conn:
+            cur = conn.execute(
+                "UPDATE tenders SET status = ?, notes = ?, checklist = ? WHERE id = ?",
+                (status.value, notes.strip(), serialized, tender_id),
+            )
+            return cur.rowcount > 0
+
+    def record_alert_milestone(self, tender_id: int, milestone: str) -> None:
+        now = _utc_now_iso()
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT alerted_milestones FROM tenders WHERE id = ?",
+                (tender_id,),
+            ).fetchone()
+            if not row:
+                return
+            existing = json.loads(row["alerted_milestones"] or "[]")
+            if milestone not in existing:
+                existing.append(milestone)
+            conn.execute(
+                "UPDATE tenders SET alerted_milestones = ?, notified_at = ? WHERE id = ?",
+                (json.dumps(existing), now, tender_id),
+            )
 
     def mark_all_seen(self) -> int:
         with self._connect() as conn:
             cur = conn.execute(
-                "UPDATE tenders SET status = ? WHERE status = ?",
-                (TenderStatus.SEEN.value, TenderStatus.NEW.value),
+                "UPDATE tenders SET status = ? WHERE status = ? AND source = ?",
+                (TenderStatus.EVALUATING.value, TenderStatus.NEW.value, SourceId.MUASAMCONG.value),
             )
             return cur.rowcount
 
     def count_stats(self) -> dict[str, int]:
         with self._connect() as conn:
-            total = conn.execute("SELECT COUNT(*) FROM tenders").fetchone()[0]
-            new_cnt = conn.execute("SELECT COUNT(*) FROM tenders WHERE status = 'new'").fetchone()[0]
-            rules_active = conn.execute("SELECT COUNT(*) FROM keyword_rules WHERE enabled = 1").fetchone()[0]
+            total = conn.execute(
+                "SELECT COUNT(*) FROM tenders WHERE source = ?",
+                (SourceId.MUASAMCONG.value,),
+            ).fetchone()[0]
+            new_cnt = conn.execute(
+                "SELECT COUNT(*) FROM tenders WHERE source = ? AND status = 'new'",
+                (SourceId.MUASAMCONG.value,),
+            ).fetchone()[0]
+            preparing_cnt = conn.execute(
+                "SELECT COUNT(*) FROM tenders WHERE source = ? AND status = 'preparing'",
+                (SourceId.MUASAMCONG.value,),
+            ).fetchone()[0]
+            rules_active = conn.execute(
+                "SELECT COUNT(*) FROM keyword_rules WHERE enabled = 1"
+            ).fetchone()[0]
             rules_total = conn.execute("SELECT COUNT(*) FROM keyword_rules").fetchone()[0]
         return {
             "tenders_total": total,
             "tenders_new": new_cnt,
+            "tenders_preparing": preparing_cnt,
             "rules_active": rules_active,
             "rules_total": rules_total,
         }
 
     @staticmethod
     def _row_to_tender(row: sqlite3.Row) -> TenderRecord:
+        raw_cl = json.loads(row["checklist"] or "[]")
+        if not raw_cl:
+            checklist = [ChecklistItem(label=lbl, done=False) for lbl in DEFAULT_CHECKLIST_ITEMS]
+        else:
+            checklist = [
+                ChecklistItem(label=str(c.get("label", "")), done=bool(c.get("done", False)))
+                for c in raw_cl
+                if c.get("label")
+            ]
         return TenderRecord(
             id=row["id"],
             source=SourceId(row["source"]),
@@ -381,11 +538,16 @@ class Database:
             url=row["url"],
             buyer=row["buyer"],
             price=row["price"],
+            location=row["location"],
+            field_name=row["field_name"],
             published_at=row["published_at"],
             closing_at=row["closing_at"],
             matched_keywords=json.loads(row["matched_keywords"]),
             matched_rule_ids=json.loads(row["matched_rule_ids"]),
-            status=TenderStatus(row["status"]),
+            status=parse_tender_status(row["status"]),
+            notes=row["notes"],
+            checklist=checklist,
+            alerted_milestones=json.loads(row["alerted_milestones"] or "[]"),
             first_seen_at=row["first_seen_at"],
             last_seen_at=row["last_seen_at"],
             notified_at=row["notified_at"],

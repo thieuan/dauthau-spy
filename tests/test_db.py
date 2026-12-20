@@ -50,7 +50,7 @@ def test_tender_deduplication_and_status(tmp_path):
     is_new_1, tid_1 = db.upsert_tender(raw, ["camera"], [1])
     assert is_new_1 is True
 
-    db.set_tender_status(tid_1, TenderStatus.SEEN)
+    db.set_tender_status(tid_1, TenderStatus.PREPARING)
 
     is_new_2, tid_2 = db.upsert_tender(raw, ["phần mềm"], [2])
     assert is_new_2 is False
@@ -58,6 +58,7 @@ def test_tender_deduplication_and_status(tmp_path):
 
     tenders = db.list_tenders()
     assert len(tenders) == 1
-    assert tenders[0].status == TenderStatus.SEEN
+    assert tenders[0].status == TenderStatus.PREPARING
     assert tenders[0].matched_keywords == ["camera", "phần mềm"]
     assert tenders[0].matched_rule_ids == [1, 2]
+    assert len(tenders[0].checklist) == 5
