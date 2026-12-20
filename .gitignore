@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Local runtime data
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# Workspace agent skill directories (managed outside app repo)
+.agents/
+mattpocock/
+swe-agents/
+GEMINI.md
