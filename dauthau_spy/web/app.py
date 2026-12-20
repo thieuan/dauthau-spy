@@ -53,7 +53,7 @@ class IngestItem(BaseModel):
 
 class IngestPayload(BaseModel):
     items: list[IngestItem] = Field(default_factory=list, max_length=500)
-    apply_rules: bool = True
+    apply_rules: bool = False
 
 
 def create_app(
@@ -252,7 +252,7 @@ def create_app(
     @app.post("/api/ingest")
     async def ingest_from_extension(payload: IngestPayload) -> JSONResponse:
         """Accept visible TBMT/KHLCNT items synced by the user via local Chrome/Edge extension."""
-        active_rules = db.list_rules(enabled_only=True) if payload.apply_rules else []
+        active_rules = db.list_rules(enabled_only=True)
         matched = 0
         new_count = 0
         skipped = 0
@@ -281,13 +281,14 @@ def create_app(
                 closing_at=_parse_date(item.closing_at),
             )
 
-            if payload.apply_rules and active_rules:
-                matched_kws, matched_rids = match_tender_against_rules(raw, active_rules)
-                if not matched_kws:
-                    skipped += 1
-                    continue
-            else:
-                matched_kws, matched_rids = ["(Đồng bộ trình duyệt)"], []
+            matched_kws, matched_rids = (
+                match_tender_against_rules(raw, active_rules) if active_rules else ([], [])
+            )
+            if payload.apply_rules and active_rules and not matched_kws:
+                skipped += 1
+                continue
+            if not matched_kws:
+                matched_kws = ["(Đồng bộ trình duyệt)"]
 
             is_new, _ = db.upsert_tender(raw, matched_kws, matched_rids)
             matched += 1

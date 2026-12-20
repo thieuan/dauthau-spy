@@ -9,16 +9,18 @@ from datetime import UTC, datetime, timedelta
 from dauthau_spy.models import KeywordRule, RawTender
 
 _WS_RE = re.compile(r"\s+")
+_PUNCT_RE = re.compile(r"[^\w\s]", re.UNICODE)
 
 
 def normalize_vi(text: str) -> str:
-    """Lowercase, strip Vietnamese diacritics (including đ/Đ), and collapse whitespace."""
+    """Lowercase, strip Vietnamese diacritics (including đ/Đ), ignore punctuation, collapse whitespace."""
     if not text:
         return ""
     replaced = text.replace("đ", "d").replace("Đ", "d")
     decomposed = unicodedata.normalize("NFD", replaced)
     stripped = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
-    return _WS_RE.sub(" ", stripped.lower()).strip()
+    no_punct = _PUNCT_RE.sub(" ", stripped.lower())
+    return _WS_RE.sub(" ", no_punct).strip()
 
 
 def parse_keyword_list(raw: str) -> list[str]:

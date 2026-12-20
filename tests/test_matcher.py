@@ -9,8 +9,9 @@ from dauthau_spy.matcher import (
 from dauthau_spy.models import KeywordRule, NoticeType, RawTender, SourceId
 
 
-def test_normalize_vi_handles_accents_and_d_stroke():
-    assert normalize_vi("Đấu thầu Đất đai & Phần mềm") == "dau thau dat dai & phan mem"
+def test_normalize_vi_handles_accents_punctuation_and_d_stroke():
+    assert normalize_vi("Đấu thầu Đất đai & Phần mềm") == "dau thau dat dai phan mem"
+    assert normalize_vi("Hệ thống phòng cháy, chữa cháy - PCCC") == "he thong phong chay chua chay pccc"
     assert normalize_vi("  PHẦN   MỀM  ") == "phan mem"
 
 
