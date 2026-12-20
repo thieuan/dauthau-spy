@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Đấu Thầu Spy — Đồng bộ muasamcong.mof.gov.vn",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Đọc danh sách TBMT/KHLCNT đang hiển thị trên muasamcong.mof.gov.vn và gửi về ứng dụng Đấu Thầu Spy chạy local.",
   "permissions": ["activeTab", "scripting"],
   "host_permissions": [

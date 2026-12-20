@@ -95,6 +95,7 @@ def _parse_date(value: object) -> datetime | None:
         "%d/%m/%Y - %H:%M",
         "%d/%m/%Y %H:%M:%S",
         "%d/%m/%Y %H:%M",
+        "%H:%M %d/%m/%Y",
         "%d/%m/%Y",
         "%d-%m-%Y %H:%M",
         "%d-%m-%Y",
