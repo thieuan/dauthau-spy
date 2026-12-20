@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Đấu Thầu Spy — Theo dõi thông tin đấu thầu</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+    .tab-btn-active { border-bottom: 2px solid #2563eb; color: #1d4ed8; font-weight: 600; }
+    .tab-btn-idle { color: #475569; }
+    .tab-btn-idle:hover { color: #0f172a; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- Top Desktop App Bar -->
+  <header class="bg-slate-900 text-white shadow-sm sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-lg shadow">
+          ĐS
+        </div>
+        <div>
+          <h1 class="text-base font-semibold leading-tight">Đấu Thầu Spy</h1>
+          <p class="text-xs text-slate-400">muasamcong.mof.gov.vn • taisancong.vn • dauthau.info</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-4">
+        <div class="hidden md:flex items-center gap-3 text-xs">
+          <span class="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700">
+            Bộ lọc bật: <strong class="text-blue-300">{{ stats.rules_active }}</strong>/{{ stats.rules_total }}
+          </span>
+          <span class="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700">
+            Tin mới: <strong class="text-emerald-400">{{ stats.tenders_new }}</strong>
+          </span>
+          <span class="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700">
+            Tổng tin: <strong>{{ stats.tenders_total }}</strong>
+          </span>
+        </div>
+
+        <form method="post" action="/scan" onsubmit="const b=this.querySelector('button'); b.disabled=true; b.textContent='Đang quét...';">
+          <button type="submit"
+            class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 active:bg-blue-700 disabled:opacity-60 text-sm font-medium shadow-sm transition cursor-pointer">
+            Quét thử ngay
+          </button>
+        </form>
+      </div>
+    </div>
+  </header>
+
+  <!-- Navigation Tabs -->
+  <nav class="bg-white border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 flex gap-6 text-sm">
+      <a href="/?tab=results"
+         class="py-3.5 {{ 'tab-btn-active' if active_tab == 'results' else 'tab-btn-idle' }}">
+        Kết quả đấu thầu
+        {% if stats.tenders_new > 0 %}
+        <span class="ml-1.5 px-2 py-0.5 text-xs rounded-full bg-emerald-100 text-emerald-700 font-semibold">{{ stats.tenders_new }} mới</span>
+        {% endif %}
+      </a>
+      <a href="/?tab=rules"
+         class="py-3.5 {{ 'tab-btn-active' if active_tab == 'rules' else 'tab-btn-idle' }}">
+        Cấu hình từ khóa ({{ stats.rules_total }})
+      </a>
+      <a href="/?tab=import"
+         class="py-3.5 {{ 'tab-btn-active' if active_tab == 'import' else 'tab-btn-idle' }}">
+        Mở nhanh &amp; Import CSV/Excel
+      </a>
+      <a href="/?tab=history"
+         class="py-3.5 {{ 'tab-btn-active' if active_tab == 'history' else 'tab-btn-idle' }}">
+        Lịch sử quét ({{ scan_runs|length }})
+      </a>
+    </div>
+  </nav>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1 space-y-5">
+
+    {% if flash %}
+    <div class="rounded-lg px-4 py-3 text-sm border flex items-center justify-between
+      {% if flash_kind == 'error' %}bg-rose-50 border-rose-200 text-rose-800
+      {% elif flash_kind == 'success' %}bg-emerald-50 border-emerald-200 text-emerald-800
+      {% else %}bg-blue-50 border-blue-200 text-blue-800{% endif %}">
+      <span>{{ flash }}</span>
+      <a href="/?tab={{ active_tab }}" class="text-xs underline opacity-75 hover:opacity-100 ml-4">Đóng</a>
+    </div>
+    {% endif %}
+
+    <!-- ==================== TAB 1: RESULTS ==================== -->
+    {% if active_tab == 'results' %}
+
+      {% if latest_run %}
+      <section class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-sm font-semibold text-slate-800">
+            Trạng thái lần quét gần nhất ({{ latest_run.finished_at }})
+          </h2>
+          <span class="text-xs text-slate-500">
+            Tải {{ latest_run.total_fetched }} • Khớp {{ latest_run.total_matched }} • Mới {{ latest_run.total_new }}
+          </span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {% for sr in latest_run.sources %}
+          <div class="rounded-lg border p-3 text-xs
+            {% if sr.status.value == 'ok' %}bg-emerald-50/60 border-emerald-200
+            {% elif sr.status.value == 'blocked_by_bot_protection' %}bg-amber-50/70 border-amber-200
+            {% elif sr.status.value == 'error' %}bg-rose-50/70 border-rose-200
+            {% else %}bg-slate-50 border-slate-200{% endif %}">
+            <div class="flex items-center justify-between font-semibold mb-1">
+              <span>{{ sources_meta[sr.source].label }}</span>
+              <span class="px-2 py-0.5 rounded-full text-[11px]
+                {% if sr.status.value == 'ok' %}bg-emerald-100 text-emerald-800
+                {% elif sr.status.value == 'blocked_by_bot_protection' %}bg-amber-100 text-amber-800
+                {% elif sr.status.value == 'error' %}bg-rose-100 text-rose-800
+                {% else %}bg-slate-200 text-slate-700{% endif %}">
+                {% if sr.status.value == 'ok' %}OK ({{ sr.new_count }} mới)
+                {% elif sr.status.value == 'blocked_by_bot_protection' %}Cần mở trình duyệt
+                {% elif sr.status.value == 'error' %}Lỗi
+                {% else %}Bỏ qua{% endif %}
+              </span>
+            </div>
+            <p class="text-slate-700 leading-relaxed">{{ sr.message }}</p>
+            {% if sr.quick_search_urls and sr.status.value == 'blocked_by_bot_protection' %}
+            <div class="mt-2 flex flex-wrap gap-1.5">
+              {% for ql in sr.quick_search_urls[:4] %}
+              <a href="{{ ql.url }}" target="_blank" rel="noopener noreferrer"
+                 class="inline-flex items-center px-2 py-1 rounded bg-white border border-amber-300 text-amber-900 hover:bg-amber-100 transition">
+                Mở: {{ ql.keyword }} ↗
+              </a>
+              {% endfor %}
+              <a href="/?tab=import"
+                 class="inline-flex items-center px-2 py-1 rounded bg-slate-800 text-white hover:bg-slate-700 transition">
+                Import CSV/Excel →
+              </a>
+            </div>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+      </section>
+      {% endif %}
+
+      <!-- Filter + Export Bar -->
+      <section class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <form method="get" action="/" class="flex flex-wrap items-end gap-3">
+          <input type="hidden" name="tab" value="results">
+          <div class="flex-1 min-w-[200px]">
+            <label class="block text-xs font-medium text-slate-600 mb-1">Tìm trong kết quả</label>
+            <input type="text" name="q" value="{{ filter_q }}" placeholder="Tiêu đề, mã gói thầu, bên mời thầu..."
+                   class="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Nguồn</label>
+            <select name="source" class="px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white">
+              <option value="">Tất cả nguồn</option>
+              {% for src in all_sources %}
+              <option value="{{ src.value }}" {{ 'selected' if filter_source == src.value else '' }}>{{ sources_meta[src].label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Loại tin</label>
+            <select name="notice_type" class="px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white">
+              <option value="">Tất cả loại</option>
+              {% for nt in all_notice_types %}
+              <option value="{{ nt.value }}" {{ 'selected' if filter_notice_type == nt.value else '' }}>{{ nt.value }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Trạng thái</label>
+            <select name="status" class="px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white">
+              <option value="">Tất cả</option>
+              <option value="new" {{ 'selected' if filter_status == 'new' else '' }}>Mới</option>
+              <option value="seen" {{ 'selected' if filter_status == 'seen' else '' }}>Đã xem</option>
+            </select>
+          </div>
+          <button type="submit" class="px-3.5 py-1.5 text-sm rounded-lg bg-slate-800 text-white hover:bg-slate-700 cursor-pointer">Lọc</button>
+          <a href="/?tab=results" class="px-3 py-1.5 text-sm rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100">Xoá lọc</a>
+        </form>
+
+        <div class="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span class="text-slate-600">Hiển thị <strong>{{ tenders|length }}</strong> tin đấu thầu</span>
+          <div class="flex flex-wrap items-center gap-2">
+            <form method="post" action="/tenders/mark-all-seen">
+              <button type="submit" class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer">
+                Đánh dấu tất cả đã xem
+              </button>
+            </form>
+            <a href="/export/csv?source={{ filter_source }}&notice_type={{ filter_notice_type }}&status={{ filter_status }}&q={{ filter_q }}"
+               class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-500 font-medium">
+              Xuất CSV
+            </a>
+            <a href="/export/xlsx?source={{ filter_source }}&notice_type={{ filter_notice_type }}&status={{ filter_status }}&q={{ filter_q }}"
+               class="px-3 py-1.5 rounded-lg bg-blue-600 text-white hover:bg-blue-500 font-medium">
+              Xuất Excel (.xlsx)
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Results Table -->
+      <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        {% if tenders %}
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-slate-200 text-xs">
+            <thead class="bg-slate-50 text-slate-600 uppercase tracking-wider">
+              <tr>
+                <th class="px-3 py-3 text-left font-semibold">Nguồn</th>
+                <th class="px-3 py-3 text-left font-semibold">Loại</th>
+                <th class="px-3 py-3 text-left font-semibold">Mã</th>
+                <th class="px-3 py-3 text-left font-semibold min-w-[260px]">Tiêu đề</th>
+                <th class="px-3 py-3 text-left font-semibold min-w-[160px]">Bên mời thầu / Chủ TS</th>
+                <th class="px-3 py-3 text-left font-semibold">Giá</th>
+                <th class="px-3 py-3 text-left font-semibold">Ngày đăng</th>
+                <th class="px-3 py-3 text-left font-semibold">Hạn đóng thầu</th>
+                <th class="px-3 py-3 text-left font-semibold">Từ khóa khớp</th>
+                <th class="px-3 py-3 text-left font-semibold">Trạng thái</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              {% for t in tenders %}
+              <tr class="hover:bg-slate-50 {{ 'bg-blue-50/30' if t.status.value == 'new' else '' }}">
+                <td class="px-3 py-2.5 whitespace-nowrap font-medium text-slate-700">
+                  {{ sources_meta[t.source].short }}
+                </td>
+                <td class="px-3 py-2.5 whitespace-nowrap">
+                  <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">{{ t.notice_type.value }}</span>
+                </td>
+                <td class="px-3 py-2.5 whitespace-nowrap font-mono text-[11px] text-slate-600">{{ t.external_id }}</td>
+                <td class="px-3 py-2.5">
+                  {% if t.url %}
+                  <a href="{{ t.url }}" target="_blank" rel="noopener noreferrer"
+                     class="text-blue-700 hover:underline font-medium leading-snug block">
+                    {{ t.title }} ↗
+                  </a>
+                  {% else %}
+                  <span class="font-medium text-slate-800">{{ t.title }}</span>
+                  {% endif %}
+                </td>
+                <td class="px-3 py-2.5 text-slate-600">{{ t.buyer or '—' }}</td>
+                <td class="px-3 py-2.5 whitespace-nowrap text-slate-700">{{ t.price or '—' }}</td>
+                <td class="px-3 py-2.5 whitespace-nowrap text-slate-600">{{ t.published_at or '—' }}</td>
+                <td class="px-3 py-2.5 whitespace-nowrap text-slate-600">{{ t.closing_at or '—' }}</td>
+                <td class="px-3 py-2.5">
+                  <div class="flex flex-wrap gap-1">
+                    {% for kw in t.matched_keywords %}
+                    <span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[11px]">{{ kw }}</span>
+                    {% endfor %}
+                  </div>
+                </td>
+                <td class="px-3 py-2.5 whitespace-nowrap">
+                  <form method="post" action="/tenders/{{ t.id }}/toggle-status">
+                    <input type="hidden" name="current_status" value="{{ t.status.value }}">
+                    <button type="submit" class="px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer
+                      {% if t.status.value == 'new' %}bg-emerald-100 text-emerald-800 hover:bg-emerald-200
+                      {% else %}bg-slate-100 text-slate-600 hover:bg-slate-200{% endif %}">
+                      {{ 'Mới' if t.status.value == 'new' else 'Đã xem' }}
+                    </button>
+                  </form>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <div class="p-10 text-center text-slate-500 text-sm">
+          <p class="font-medium text-slate-700 mb-1">Chưa có tin đấu thầu nào trong danh sách.</p>
+          <p>Hãy thêm từ khóa ở tab <a href="/?tab=rules" class="text-blue-600 underline">Cấu hình từ khóa</a> rồi bấm <strong>Quét thử ngay</strong> hoặc <a href="/?tab=import" class="text-blue-600 underline">Import CSV/Excel</a>.</p>
+        </div>
+        {% endif %}
+      </section>
+
+    <!-- ==================== TAB 2: KEYWORD RULES ==================== -->
+    {% elif active_tab == 'rules' %}
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Form -->
+        <section class="lg:col-span-5 bg-white rounded-xl border border-slate-200 p-5 shadow-sm h-fit">
+          <h2 class="text-base font-semibold text-slate-800 mb-4">
+            {{ 'Sửa bộ lọc từ khóa' if editing_rule else 'Thêm bộ lọc từ khóa mới' }}
+          </h2>
+          <form method="post" action="/rules" class="space-y-4 text-sm">
+            {% if editing_rule %}
+            <input type="hidden" name="rule_id" value="{{ editing_rule.id }}">
+            <input type="hidden" name="enabled" value="{{ 'on' if editing_rule.enabled else '' }}">
+            {% endif %}
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Tên nhóm (tuỳ chọn)</label>
+              <input type="text" name="name" value="{{ editing_rule.name if editing_rule else '' }}"
+                     placeholder="VD: Phần mềm & Chuyển đổi số"
+                     class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">
+                Từ khóa chính <span class="text-rose-600">*</span>
+              </label>
+              <textarea name="include_keywords" rows="3" required
+                        placeholder="Nhập mỗi từ khóa 1 dòng hoặc ngăn cách bằng dấu phẩy&#10;VD: phần mềm, camera, máy chủ, đấu giá đất"
+                        class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">{{ editing_rule.include_keywords | join(', ') if editing_rule else '' }}</textarea>
+              <p class="text-xs text-slate-500 mt-1">Hỗ trợ khớp tự động cả có dấu lẫn không dấu (VD: "phan mem" khớp "phần mềm").</p>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Từ khóa loại trừ (exclude)</label>
+              <input type="text" name="exclude_keywords"
+                     value="{{ editing_rule.exclude_keywords | join(', ') if editing_rule else '' }}"
+                     placeholder="VD: thanh lý, bảo trì, văn phòng phẩm"
+                     class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">Nguồn theo dõi</label>
+              <div class="space-y-1.5">
+                {% for src in all_sources %}
+                {% set checked = (not editing_rule) or (src in editing_rule.sources) %}
+                <label class="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" name="sources" value="{{ src.value }}" {{ 'checked' if checked else '' }}
+                         class="rounded border-slate-300 text-blue-600">
+                  <span>{{ sources_meta[src].label }}</span>
+                </label>
+                {% endfor %}
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">Loại thông tin</label>
+              <div class="space-y-1.5">
+                {% for nt in all_notice_types %}
+                {% set checked = (not editing_rule) or (nt in editing_rule.notice_types) %}
+                <label class="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" name="notice_types" value="{{ nt.value }}" {{ 'checked' if checked else '' }}
+                         class="rounded border-slate-300 text-blue-600">
+                  <span>{{ notice_type_labels[nt] }}</span>
+                </label>
+                {% endfor %}
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Khoảng ngày đăng</label>
+              {% set cur_days = editing_rule.days_back if editing_rule else 7 %}
+              <select name="days_back" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
+                <option value="7" {{ 'selected' if cur_days == 7 else '' }}>7 ngày gần nhất</option>
+                <option value="14" {{ 'selected' if cur_days == 14 else '' }}>14 ngày gần nhất</option>
+                <option value="30" {{ 'selected' if cur_days == 30 else '' }}>30 ngày gần nhất</option>
+                <option value="0" {{ 'selected' if cur_days == 0 else '' }}>Không giới hạn ngày</option>
+              </select>
+            </div>
+
+            <div class="flex items-center gap-2 pt-2">
+              <button type="submit" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium cursor-pointer">
+                {{ 'Lưu thay đổi' if editing_rule else 'Thêm bộ lọc' }}
+              </button>
+              {% if editing_rule %}
+              <a href="/?tab=rules" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100">Huỷ</a>
+              {% endif %}
+            </div>
+          </form>
+        </section>
+
+        <!-- Rules List -->
+        <section class="lg:col-span-7 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-semibold text-slate-800">Danh sách bộ lọc đã lưu ({{ rules|length }})</h2>
+          </div>
+
+          {% if rules %}
+            {% for r in rules %}
+            <div class="bg-white rounded-xl border p-4 shadow-sm {{ 'border-slate-200' if r.enabled else 'border-slate-200 opacity-65' }}">
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <h3 class="font-semibold text-slate-900 text-sm">{{ r.name }}</h3>
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-medium
+                      {{ 'bg-emerald-100 text-emerald-800' if r.enabled else 'bg-slate-200 text-slate-600' }}">
+                      {{ 'Đang bật' if r.enabled else 'Đang tắt' }}
+                    </span>
+                  </div>
+                  <div class="mt-2 flex flex-wrap gap-1.5">
+                    {% for kw in r.include_keywords %}
+                    <span class="px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-800 text-xs">{{ kw }}</span>
+                    {% endfor %}
+                    {% for ex in r.exclude_keywords %}
+                    <span class="px-2 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-700 text-xs line-through">{{ ex }}</span>
+                    {% endfor %}
+                  </div>
+                  <div class="mt-2.5 flex flex-wrap items-center gap-3 text-xs text-slate-500">
+                    <span>Nguồn: <strong>{{ r.sources | map(attribute='value') | join(', ') }}</strong></span>
+                    <span>• Loại: <strong>{{ r.notice_types | map(attribute='value') | join(', ') }}</strong></span>
+                    <span>• Ngày: <strong>{{ (r.days_back ~ ' ngày') if r.days_back > 0 else 'Tất cả' }}</strong></span>
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-1.5 shrink-0 text-xs">
+                  <form method="post" action="/rules/{{ r.id }}/toggle">
+                    <button type="submit" class="px-2.5 py-1 rounded border border-slate-300 hover:bg-slate-100 cursor-pointer">
+                      {{ 'Tắt' if r.enabled else 'Bật' }}
+                    </button>
+                  </form>
+                  <a href="/?tab=rules&edit_rule_id={{ r.id }}" class="px-2.5 py-1 rounded border border-slate-300 hover:bg-slate-100">Sửa</a>
+                  <form method="post" action="/rules/{{ r.id }}/delete" onsubmit="return confirm('Xoá bộ lọc này?');">
+                    <button type="submit" class="px-2.5 py-1 rounded border border-rose-200 text-rose-700 hover:bg-rose-50 cursor-pointer">Xoá</button>
+                  </form>
+                </div>
+              </div>
+            </div>
+            {% endfor %}
+          {% else %}
+            <div class="bg-white rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
+              Chưa có bộ lọc từ khóa nào. Hãy nhập từ khóa ở khung bên trái để bắt đầu theo dõi.
+            </div>
+          {% endif %}
+        </section>
+      </div>
+
+    <!-- ==================== TAB 3: QUICK SEARCH & IMPORT ==================== -->
+    {% elif active_tab == 'import' %}
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Quick Browser Links -->
+        <section class="lg:col-span-6 bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <div>
+            <h2 class="text-base font-semibold text-slate-800">Mở nhanh cổng tìm kiếm trên trình duyệt</h2>
+            <p class="text-xs text-slate-500 mt-1">
+              Với các cổng yêu cầu xác minh người dùng (reCAPTCHA / Cloudflare), bạn bấm mở trực tiếp trên trình duyệt thật rồi tải file Excel/CSV để import vào đây.
+            </p>
+          </div>
+
+          {% for src in all_sources %}
+          <div class="rounded-lg border border-slate-200 p-3.5">
+            <div class="flex items-center justify-between mb-2">
+              <span class="font-semibold text-sm text-slate-800">{{ sources_meta[src].label }}</span>
+              <a href="{{ sources_meta[src].home_url }}" target="_blank" rel="noopener noreferrer"
+                 class="text-xs text-blue-600 hover:underline">Mở trang chủ ↗</a>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              {% for ql in quick_links[src] %}
+              <a href="{{ ql.url }}" target="_blank" rel="noopener noreferrer"
+                 class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-blue-100 hover:text-blue-800 text-xs text-slate-700 transition">
+                {{ ql.keyword }} ↗
+              </a>
+              {% else %}
+              <span class="text-xs text-slate-400">Thêm bộ lọc từ khóa để tạo link tìm kiếm nhanh.</span>
+              {% endfor %}
+            </div>
+          </div>
+          {% endfor %}
+        </section>
+
+        <!-- Import CSV / Excel Form -->
+        <section class="lg:col-span-6 bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+          <h2 class="text-base font-semibold text-slate-800 mb-1">Import file CSV / Excel (.xlsx)</h2>
+          <p class="text-xs text-slate-500 mb-4">
+            Tự động nhận diện các cột phổ biến: <em>Mã TBMT/KHLCNT, Tên gói thầu/Tiêu đề, Bên mời thầu, Giá, Ngày đăng, Hạn đóng thầu, Link</em>. Tự động chống trùng lặp.
+          </p>
+
+          <form method="post" action="/import" enctype="multipart/form-data" class="space-y-4 text-sm">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Nguồn dữ liệu</label>
+              <select name="source" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
+                {% for src in all_sources %}
+                <option value="{{ src.value }}">{{ sources_meta[src].label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Loại tin mặc định (nếu file không có cột Loại tin)</label>
+              <select name="default_notice_type" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
+                {% for nt in all_notice_types %}
+                <option value="{{ nt.value }}">{{ notice_type_labels[nt] }}</option>
+                {% endfor %}
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Chọn file (.csv hoặc .xlsx, tối đa 10 MB)</label>
+              <input type="file" name="file" accept=".csv,.xlsx" required
+                     class="w-full text-xs border border-slate-300 rounded-lg p-2 bg-slate-50">
+            </div>
+
+            <label class="flex items-center gap-2 cursor-pointer text-xs text-slate-700">
+              <input type="checkbox" name="apply_rules" value="on" checked class="rounded border-slate-300 text-blue-600">
+              <span>Chỉ nhập các dòng khớp với bộ lọc từ khóa đang bật (bỏ tick để nhập toàn bộ file)</span>
+            </label>
+
+            <button type="submit" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium cursor-pointer">
+              Import vào kho dữ liệu
+            </button>
+          </form>
+        </section>
+      </div>
+
+    <!-- ==================== TAB 4: SCAN HISTORY ==================== -->
+    {% elif active_tab == 'history' %}
+
+      <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-100">
+          <h2 class="text-base font-semibold text-slate-800">Lịch sử các lần quét gần nhất</h2>
+        </div>
+        {% if scan_runs %}
+        <div class="divide-y divide-slate-100">
+          {% for run in scan_runs %}
+          <div class="p-4 text-xs space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-semibold text-slate-800">Lần quét #{{ run.run_id }} — {{ run.finished_at }}</span>
+              <span class="text-slate-600">Tải {{ run.total_fetched }} • Khớp {{ run.total_matched }} • Mới {{ run.total_new }}</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+              {% for sr in run.sources %}
+              <div class="rounded border border-slate-200 p-2 bg-slate-50">
+                <div class="font-semibold text-slate-700">{{ sources_meta[sr.source].label }} ({{ sr.status.value }}, {{ sr.duration_ms }}ms)</div>
+                <div class="text-slate-600 mt-0.5">{{ sr.message }}</div>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="p-8 text-center text-sm text-slate-500">Chưa có lịch sử quét nào.</div>
+        {% endif %}
+      </section>
+
+    {% endif %}
+  </main>
+
+  <footer class="text-center text-xs text-slate-400 py-4 border-t border-slate-200 bg-white">
+    Đấu Thầu Spy • Phase 1 (Local SQLite) • Chỉ chạy trên 127.0.0.1
+  </footer>
+</body>
+</html>
