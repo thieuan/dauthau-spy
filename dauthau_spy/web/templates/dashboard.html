@@ -51,20 +51,52 @@
 
   <main class="max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 space-y-6 flex-1">
 
-    <!-- Active Filter Banner -->
-    {% if has_active_filter %}
-    <div class="rounded-lg px-4 py-2.5 text-xs border bg-blue-50 border-blue-200 text-blue-900 flex flex-wrap items-center justify-between gap-2">
-      <span>
-        Đang tổng hợp số liệu theo bộ lọc: <strong>{{ kpis.total_tenders }}</strong> / {{ total_all_tenders }} gói thầu
-        {% if filters.category %}• Nhóm: <strong>{{ category_labels.get(filters.category, filters.category) }}</strong>{% endif %}
-        {% if filters.invest_field %}• Lĩnh vực: <strong>{{ filters.invest_field }}</strong>{% endif %}
-        {% if filters.prov %}• Tỉnh/TP: <strong>{{ filters.prov }}</strong>{% endif %}
-        {% if filters.only_hsmt == '1' %}• <strong>Chỉ gói có E-HSMT</strong>{% endif %}
-        {% if filters.q %}• Từ khóa: <strong>"{{ filters.q }}"</strong>{% endif %}
-      </span>
-      <a href="/dashboard" class="font-medium underline hover:text-blue-700">Xóa bộ lọc</a>
-    </div>
-    {% endif %}
+    <!-- Top Filter Bar -->
+    <section class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900">Bộ lọc tổng hợp</h2>
+          <p class="text-[11px] text-slate-500">Tất cả chỉ số KPI, biểu đồ phân loại, điều kiện E-HSMT và bảng chi tiết đều tính theo bộ lọc này</p>
+        </div>
+        {% if has_active_filter %}
+        <span class="text-xs px-2.5 py-1 rounded-full bg-blue-50 text-blue-800 border border-blue-200">
+          Đang lọc: <strong>{{ kpis.total_tenders }}</strong> / {{ total_all_tenders }} gói thầu
+        </span>
+        {% endif %}
+      </div>
+      <form method="get" action="/dashboard" class="flex flex-wrap items-center gap-2 text-xs">
+        <input type="text" name="q" value="{{ filters.q }}" placeholder="Tìm mã TBMT, tên gói, CĐT..."
+               class="px-3 py-1.5 rounded-lg border border-slate-300 w-60 focus:outline-none focus:ring-2 focus:ring-blue-500">
+        <select name="category" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white">
+          <option value="">Tất cả nhóm</option>
+          {% for k, lbl in category_labels.items() %}
+          <option value="{{ k }}" {{ 'selected' if filters.category == k else '' }}>{{ lbl }}</option>
+          {% endfor %}
+        </select>
+        <select name="invest_field" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white">
+          <option value="">Mọi lĩnh vực</option>
+          {% for f in ['HH', 'PTV', 'XL', 'TV', 'HON_HOP'] %}
+          <option value="{{ f }}" {{ 'selected' if filters.invest_field == f else '' }}>{{ f }}</option>
+          {% endfor %}
+        </select>
+        <select name="prov" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white max-w-[180px]">
+          <option value="">Mọi tỉnh/TP</option>
+          {% for p in all_provs %}
+          <option value="{{ p }}" {{ 'selected' if filters.prov == p else '' }}>{{ p }}</option>
+          {% endfor %}
+        </select>
+        <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 cursor-pointer">
+          <input type="checkbox" name="only_hsmt" value="1" {{ 'checked' if filters.only_hsmt == '1' else '' }}>
+          Chỉ gói có E-HSMT
+        </label>
+        <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-500">
+          Lọc
+        </button>
+        <a href="/dashboard" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50">
+          Xóa lọc
+        </a>
+      </form>
+    </section>
 
     <!-- KPI Cards -->
     <section class="grid grid-cols-2 lg:grid-cols-6 gap-4">
@@ -230,46 +262,13 @@
       </div>
     </section>
 
-    <!-- Filters + Detailed Table -->
+    <!-- Detailed Table -->
     <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
       <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-sm font-bold text-slate-900">4. Chi tiết gói thầu &amp; điều kiện E-HSMT ({{ total_filtered }} gói)</h2>
           <p class="text-xs text-slate-500">Ưu tiên hiển thị gói đã bóc tách E-HSMT và mới nhất lên đầu</p>
         </div>
-
-        <form method="get" action="/dashboard" class="flex flex-wrap items-center gap-2 text-xs">
-          <input type="text" name="q" value="{{ filters.q }}" placeholder="Tìm mã TBMT, tên gói, CĐT..."
-                 class="px-3 py-1.5 rounded-lg border border-slate-300 w-52 focus:outline-none focus:ring-2 focus:ring-blue-500">
-          <select name="category" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white">
-            <option value="">Tất cả nhóm</option>
-            {% for k, lbl in category_labels.items() %}
-            <option value="{{ k }}" {{ 'selected' if filters.category == k else '' }}>{{ lbl }}</option>
-            {% endfor %}
-          </select>
-          <select name="invest_field" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white">
-            <option value="">Mọi lĩnh vực</option>
-            {% for f in ['HH', 'PTV', 'XL', 'TV', 'HON_HOP'] %}
-            <option value="{{ f }}" {{ 'selected' if filters.invest_field == f else '' }}>{{ f }}</option>
-            {% endfor %}
-          </select>
-          <select name="prov" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white max-w-[160px]">
-            <option value="">Mọi tỉnh/TP</option>
-            {% for p in all_provs %}
-            <option value="{{ p }}" {{ 'selected' if filters.prov == p else '' }}>{{ p }}</option>
-            {% endfor %}
-          </select>
-          <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 cursor-pointer">
-            <input type="checkbox" name="only_hsmt" value="1" {{ 'checked' if filters.only_hsmt == '1' else '' }}>
-            Chỉ gói có E-HSMT
-          </label>
-          <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-500">
-            Lọc
-          </button>
-          <a href="/dashboard" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50">
-            Xóa lọc
-          </a>
-        </form>
       </div>
 
       <div class="overflow-x-auto">
