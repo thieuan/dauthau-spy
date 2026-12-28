@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dauthau_spy.db import Database
 from dauthau_spy.models import SOURCE_META, SourceId
-from dauthau_spy.msc_detail import CATEGORY_LABELS, classify_tender, format_vnd
+from dauthau_spy.muasamcong import CATEGORY_LABELS, classify_tender, format_vnd
 
 
 def _normalize_province(name: str) -> str:
