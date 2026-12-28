@@ -1,4 +1,4 @@
-"""SQLite persistence layer with idempotent Phase 2 migrations."""
+"""SQLite persistence layer with idempotent MSC migrations."""
 
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
+from dauthau_spy import db_msc
+from dauthau_spy.db_schema import init_schema
 from dauthau_spy.models import (
     DEFAULT_CHECKLIST_ITEMS,
     AppSettings,
@@ -20,81 +22,14 @@ from dauthau_spy.models import (
     SourceId,
     SourceScanResult,
     SourceScanStatus,
+    TenderDocument,
+    TenderLocation,
     TenderRecord,
+    TenderRequirements,
     TenderStatus,
     parse_tender_status,
     sanitize_http_url,
 )
-
-SCHEMA_SQL = """
-PRAGMA journal_mode=WAL;
-PRAGMA foreign_keys=ON;
-
-CREATE TABLE IF NOT EXISTS keyword_rules (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL,
-    include_keywords TEXT NOT NULL,
-    exclude_keywords TEXT NOT NULL DEFAULT '[]',
-    sources TEXT NOT NULL,
-    notice_types TEXT NOT NULL,
-    days_back INTEGER NOT NULL DEFAULT 7,
-    enabled INTEGER NOT NULL DEFAULT 1,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS scan_runs (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    started_at TEXT NOT NULL,
-    finished_at TEXT NOT NULL,
-    total_fetched INTEGER NOT NULL DEFAULT 0,
-    total_matched INTEGER NOT NULL DEFAULT 0,
-    total_new INTEGER NOT NULL DEFAULT 0,
-    source_results TEXT NOT NULL DEFAULT '[]'
-);
-
-CREATE TABLE IF NOT EXISTS tenders (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    source TEXT NOT NULL,
-    notice_type TEXT NOT NULL,
-    external_id TEXT NOT NULL,
-    title TEXT NOT NULL,
-    url TEXT NOT NULL,
-    buyer TEXT NOT NULL DEFAULT '',
-    price TEXT NOT NULL DEFAULT '',
-    location TEXT NOT NULL DEFAULT '',
-    field_name TEXT NOT NULL DEFAULT '',
-    published_at TEXT NOT NULL DEFAULT '',
-    closing_at TEXT NOT NULL DEFAULT '',
-    matched_keywords TEXT NOT NULL DEFAULT '[]',
-    matched_rule_ids TEXT NOT NULL DEFAULT '[]',
-    status TEXT NOT NULL DEFAULT 'new',
-    notes TEXT NOT NULL DEFAULT '',
-    checklist TEXT NOT NULL DEFAULT '[]',
-    alerted_milestones TEXT NOT NULL DEFAULT '[]',
-    first_seen_at TEXT NOT NULL,
-    last_seen_at TEXT NOT NULL,
-    notified_at TEXT,
-    UNIQUE(source, external_id)
-);
-
-CREATE TABLE IF NOT EXISTS app_settings (
-    key TEXT PRIMARY KEY,
-    value TEXT NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_tenders_source ON tenders(source);
-CREATE INDEX IF NOT EXISTS idx_tenders_status ON tenders(status);
-CREATE INDEX IF NOT EXISTS idx_tenders_first_seen ON tenders(first_seen_at DESC);
-"""
-
-_TENDER_MIGRATION_COLUMNS: list[tuple[str, str]] = [
-    ("location", "TEXT NOT NULL DEFAULT ''"),
-    ("field_name", "TEXT NOT NULL DEFAULT ''"),
-    ("notes", "TEXT NOT NULL DEFAULT ''"),
-    ("checklist", "TEXT NOT NULL DEFAULT '[]'"),
-    ("alerted_milestones", "TEXT NOT NULL DEFAULT '[]'"),
-]
 
 
 def _utc_now_iso() -> str:
@@ -127,6 +62,7 @@ class Database:
     def _connect(self) -> Iterator[sqlite3.Connection]:
         conn = sqlite3.connect(self.db_path, timeout=15.0)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys=ON")
         try:
             with conn:
                 yield conn
@@ -135,13 +71,7 @@ class Database:
 
     def _init_schema(self) -> None:
         with self._connect() as conn:
-            conn.executescript(SCHEMA_SQL)
-            existing_cols = {
-                row["name"] for row in conn.execute("PRAGMA table_info(tenders)").fetchall()
-            }
-            for col_name, col_def in _TENDER_MIGRATION_COLUMNS:
-                if col_name not in existing_cols:
-                    conn.execute(f"ALTER TABLE tenders ADD COLUMN {col_name} {col_def}")
+            init_schema(conn)
 
     # --- App Settings (Radar Scoring & Telegram) ---
 
@@ -302,12 +232,16 @@ class Database:
         """Insert or update tender by (source, external_id). Returns (is_new, tender_id)."""
         now = _utc_now_iso()
         safe_url = sanitize_http_url(tender.url)
+        safe_plan_url = sanitize_http_url(tender.plan_url)
         pub_str = _fmt_dt(tender.published_at)
         close_str = _fmt_dt(tender.closing_at)
+        open_str = _fmt_dt(tender.bid_open_at)
+        crawled_str = tender.crawled_at.strip() or now
+        prov_codes_in = list(dict.fromkeys(c for c in tender.prov_codes if c))
 
         with self._connect() as conn:
             existing = conn.execute(
-                "SELECT id, matched_keywords, matched_rule_ids FROM tenders "
+                "SELECT id, matched_keywords, matched_rule_ids, prov_codes FROM tenders "
                 "WHERE source = ? AND external_id = ?",
                 (tender.source.value, tender.external_id),
             ).fetchone()
@@ -319,8 +253,17 @@ class Database:
                         (source, notice_type, external_id, title, url, buyer, price,
                          location, field_name, published_at, closing_at,
                          matched_keywords, matched_rule_ids, status, checklist,
-                         first_seen_at, last_seen_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                         first_seen_at, last_seen_at,
+                         msc_id, notify_no, notify_version, notify_no_stand,
+                         investor_name, investor_code, procuring_entity_name,
+                         plan_no, plan_type, plan_url, invest_field,
+                         bid_form, bid_mode, process_apply, msc_status, is_internet,
+                         prov_code, prov_name, prov_codes,
+                         bid_open_at, crawled_at, raw_json)
+                    VALUES (
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                    )
                     """,
                     (
                         tender.source.value,
@@ -340,15 +283,42 @@ class Database:
                         _default_checklist_json(),
                         now,
                         now,
+                        tender.msc_id.strip(),
+                        tender.notify_no.strip(),
+                        tender.notify_version.strip(),
+                        tender.notify_no_stand.strip(),
+                        tender.investor_name.strip(),
+                        tender.investor_code.strip(),
+                        tender.procuring_entity_name.strip(),
+                        tender.plan_no.strip(),
+                        tender.plan_type.strip(),
+                        safe_plan_url,
+                        tender.invest_field.strip(),
+                        tender.bid_form.strip(),
+                        tender.bid_mode.strip(),
+                        tender.process_apply.strip(),
+                        tender.msc_status.strip(),
+                        str(tender.is_internet).strip(),
+                        tender.prov_code.strip(),
+                        tender.prov_name.strip(),
+                        json.dumps(prov_codes_in, ensure_ascii=False),
+                        open_str,
+                        crawled_str,
+                        tender.raw_json,
                     ),
                 )
                 assert cur.lastrowid is not None
-                return True, cur.lastrowid
+                tender_id = cur.lastrowid
+                if tender.locations:
+                    db_msc.write_locations(conn, tender_id, tender.locations)
+                return True, tender_id
 
             old_kws = json.loads(existing["matched_keywords"])
             merged_kws = list(dict.fromkeys([*old_kws, *matched_keywords]))
             old_rids = json.loads(existing["matched_rule_ids"])
             merged_rids = sorted(set([*old_rids, *matched_rule_ids]))
+            old_provs = json.loads(existing["prov_codes"] or "[]")
+            merged_provs = list(dict.fromkeys([*old_provs, *prov_codes_in]))
 
             conn.execute(
                 """
@@ -363,7 +333,29 @@ class Database:
                     closing_at = COALESCE(NULLIF(?, ''), closing_at),
                     matched_keywords = ?,
                     matched_rule_ids = ?,
-                    last_seen_at = ?
+                    last_seen_at = ?,
+                    msc_id = COALESCE(NULLIF(?, ''), msc_id),
+                    notify_no = COALESCE(NULLIF(?, ''), notify_no),
+                    notify_version = COALESCE(NULLIF(?, ''), notify_version),
+                    notify_no_stand = COALESCE(NULLIF(?, ''), notify_no_stand),
+                    investor_name = COALESCE(NULLIF(?, ''), investor_name),
+                    investor_code = COALESCE(NULLIF(?, ''), investor_code),
+                    procuring_entity_name = COALESCE(NULLIF(?, ''), procuring_entity_name),
+                    plan_no = COALESCE(NULLIF(?, ''), plan_no),
+                    plan_type = COALESCE(NULLIF(?, ''), plan_type),
+                    plan_url = COALESCE(NULLIF(?, ''), plan_url),
+                    invest_field = COALESCE(NULLIF(?, ''), invest_field),
+                    bid_form = COALESCE(NULLIF(?, ''), bid_form),
+                    bid_mode = COALESCE(NULLIF(?, ''), bid_mode),
+                    process_apply = COALESCE(NULLIF(?, ''), process_apply),
+                    msc_status = COALESCE(NULLIF(?, ''), msc_status),
+                    is_internet = COALESCE(NULLIF(?, ''), is_internet),
+                    prov_code = COALESCE(NULLIF(?, ''), prov_code),
+                    prov_name = COALESCE(NULLIF(?, ''), prov_name),
+                    prov_codes = ?,
+                    bid_open_at = COALESCE(NULLIF(?, ''), bid_open_at),
+                    crawled_at = COALESCE(NULLIF(?, ''), crawled_at),
+                    raw_json = COALESCE(NULLIF(?, ''), raw_json)
                 WHERE id = ?
                 """,
                 (
@@ -378,17 +370,79 @@ class Database:
                     json.dumps(merged_kws, ensure_ascii=False),
                     json.dumps(merged_rids),
                     now,
+                    tender.msc_id.strip(),
+                    tender.notify_no.strip(),
+                    tender.notify_version.strip(),
+                    tender.notify_no_stand.strip(),
+                    tender.investor_name.strip(),
+                    tender.investor_code.strip(),
+                    tender.procuring_entity_name.strip(),
+                    tender.plan_no.strip(),
+                    tender.plan_type.strip(),
+                    safe_plan_url,
+                    tender.invest_field.strip(),
+                    tender.bid_form.strip(),
+                    tender.bid_mode.strip(),
+                    tender.process_apply.strip(),
+                    tender.msc_status.strip(),
+                    str(tender.is_internet).strip(),
+                    tender.prov_code.strip(),
+                    tender.prov_name.strip(),
+                    json.dumps(merged_provs, ensure_ascii=False),
+                    open_str,
+                    crawled_str,
+                    tender.raw_json,
                     existing["id"],
                 ),
             )
+            if tender.locations:
+                db_msc.write_locations(conn, existing["id"], tender.locations)
             return False, existing["id"]
+
+    # --- MSC Extended Repositories (delegated to db_msc) ---
+
+    def replace_tender_locations(self, tender_id: int, locations: list[TenderLocation]) -> None:
+        with self._connect() as conn:
+            db_msc.write_locations(conn, tender_id, locations)
+
+    def list_tender_locations(self, tender_id: int) -> list[TenderLocation]:
+        with self._connect() as conn:
+            return db_msc.list_locations(conn, tender_id)
+
+    def replace_tender_documents(self, tender_id: int, docs: list[TenderDocument]) -> None:
+        with self._connect() as conn:
+            db_msc.replace_documents(conn, tender_id, docs)
+
+    def list_tender_documents(self, tender_id: int) -> list[TenderDocument]:
+        with self._connect() as conn:
+            return db_msc.list_documents(conn, tender_id)
+
+    def list_all_documents_grouped(self) -> dict[int, list[TenderDocument]]:
+        with self._connect() as conn:
+            return db_msc.list_all_documents_grouped(conn)
+
+    def upsert_tender_requirements(self, req: TenderRequirements) -> None:
+        with self._connect() as conn:
+            db_msc.upsert_requirements(conn, req)
+
+    def get_tender_requirements(self, tender_id: int) -> TenderRequirements | None:
+        with self._connect() as conn:
+            return db_msc.get_requirements(conn, tender_id)
+
+    def list_all_requirements(self) -> dict[int, TenderRequirements]:
+        with self._connect() as conn:
+            return db_msc.list_all_requirements(conn)
+
+    def update_tender_price(self, tender_id: int, price: str) -> None:
+        if not price:
+            return
+        with self._connect() as conn:
+            conn.execute("UPDATE tenders SET price = ? WHERE id = ?", (price.strip(), tender_id))
 
     def get_tender(self, tender_id: int) -> TenderRecord | None:
         with self._connect() as conn:
             row = conn.execute("SELECT * FROM tenders WHERE id = ?", (tender_id,)).fetchone()
-        if not row:
-            return None
-        return self._row_to_tender(row)
+        return self._row_to_tender(row) if row else None
 
     def list_tenders(
         self,
@@ -396,6 +450,8 @@ class Database:
         source: str | None = None,
         notice_type: str | None = None,
         status: str | None = None,
+        invest_field: str | None = None,
+        prov_code: str | None = None,
         q: str | None = None,
         limit: int = 200,
     ) -> list[TenderRecord]:
@@ -408,6 +464,16 @@ class Database:
         if notice_type:
             clauses.append("notice_type = ?")
             params.append(notice_type)
+        if invest_field:
+            clauses.append("invest_field = ?")
+            params.append(invest_field)
+        if prov_code:
+            clauses.append(
+                "(prov_code = ? OR EXISTS ("
+                "SELECT 1 FROM tender_locations tl WHERE tl.tender_id = tenders.id AND tl.prov_code = ?"
+                "))"
+            )
+            params.extend([prov_code, prov_code])
         if status:
             if status == TenderStatus.EVALUATING.value:
                 clauses.append("status IN ('evaluating', 'seen')")
@@ -417,10 +483,11 @@ class Database:
         if q:
             clauses.append(
                 "(title LIKE ? OR external_id LIKE ? OR buyer LIKE ? "
-                "OR location LIKE ? OR matched_keywords LIKE ?)"
+                "OR investor_name LIKE ? OR procuring_entity_name LIKE ? "
+                "OR plan_no LIKE ? OR location LIKE ? OR matched_keywords LIKE ?)"
             )
             like = f"%{q.strip()}%"
-            params.extend([like, like, like, like, like])
+            params.extend([like, like, like, like, like, like, like, like])
 
         where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
         sql = (
@@ -551,6 +618,28 @@ class Database:
             first_seen_at=row["first_seen_at"],
             last_seen_at=row["last_seen_at"],
             notified_at=row["notified_at"],
+            msc_id=row["msc_id"],
+            notify_no=row["notify_no"],
+            notify_version=row["notify_version"],
+            notify_no_stand=row["notify_no_stand"],
+            investor_name=row["investor_name"],
+            investor_code=row["investor_code"],
+            procuring_entity_name=row["procuring_entity_name"],
+            plan_no=row["plan_no"],
+            plan_type=row["plan_type"],
+            plan_url=row["plan_url"],
+            invest_field=row["invest_field"],
+            bid_form=row["bid_form"],
+            bid_mode=row["bid_mode"],
+            process_apply=row["process_apply"],
+            msc_status=row["msc_status"],
+            is_internet=row["is_internet"],
+            prov_code=row["prov_code"],
+            prov_name=row["prov_name"],
+            prov_codes=json.loads(row["prov_codes"] or "[]"),
+            bid_open_at=row["bid_open_at"],
+            crawled_at=row["crawled_at"],
+            raw_json=row["raw_json"],
         )
 
     # --- Scan Runs ---

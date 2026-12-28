@@ -28,12 +28,14 @@ _COLUMN_ALIASES: dict[str, set[str]] = {
         "bidname", "title", "name", "noi dung", "goi thau",
     },
     "url": {
-        "link", "url", "duong dan", "lien ket", "link goc", "chi tiet",
+        "link", "url", "duong dan", "lien ket", "link goc", "chi tiet", "detailurl",
     },
     "buyer": {
         "ben moi thau", "chu dau tu", "don vi", "chu tai san", "co quan",
         "procuringentityname", "investorname", "buyer",
     },
+    "investor_name": {"investorname", "chu dau tu"},
+    "procuring_entity_name": {"procuringentityname", "ben moi thau"},
     "price": {
         "gia goi thau", "gia khoi diem", "gia", "du toan", "gia tri",
         "bidprice", "price", "tong muc dau tu",
@@ -46,6 +48,17 @@ _COLUMN_ALIASES: dict[str, set[str]] = {
         "han dong thau", "thoi diem dong thau", "ngay dong thau", "han nop",
         "bidclosedate", "closing_at",
     },
+    "bid_open_at": {"bidopendate", "thoi diem mo thau", "ngay mo thau"},
+    "location": {"locations", "dia diem", "location"},
+    "prov_name": {"provname", "tinh", "tinh tp", "province"},
+    "invest_field": {"investfield", "linh vuc", "field_name"},
+    "bid_form": {"bidform", "hinh thuc lcnt", "hinh thuc"},
+    "plan_no": {"planno", "ma khlcnt"},
+    "notify_version": {"notifyversion", "phien ban"},
+    "msc_status": {"status", "trang thai msc"},
+    "is_internet": {"isinternet", "qua mang"},
+    "msc_id": {"msc_id"},
+    "crawled_at": {"crawledat"},
     "notice_type": {
         "loai tin", "loai thong bao", "loai", "notice_type", "type",
     },
@@ -109,6 +122,8 @@ def _parse_date(value: object) -> datetime | None:
 
 def _parse_notice_type(raw: str, default: NoticeType) -> NoticeType:
     norm = normalize_vi(raw)
+    if "ycbg" in norm or "bao gia" in norm:
+        return NoticeType.YCBG
     if "khlcnt" in norm or "ke hoach" in norm:
         return NoticeType.KHLCNT
     if "tbmt" in norm or "moi thau" in norm:
@@ -219,16 +234,38 @@ def import_tenders_file(
         nt_raw = str(_cell(row, "notice_type")).strip()
         notice_type = _parse_notice_type(nt_raw, default_notice_type)
 
+        investor_name = str(_cell(row, "investor_name")).strip()
+        procuring_entity_name = str(_cell(row, "procuring_entity_name")).strip()
+        buyer = str(_cell(row, "buyer")).strip() or investor_name or procuring_entity_name
+        invest_field = str(_cell(row, "invest_field")).strip()
+        prov_name = str(_cell(row, "prov_name")).strip()
+        location = str(_cell(row, "location")).strip() or prov_name
+
         tender = RawTender(
             source=source,
             notice_type=notice_type,
             external_id=ext_id,
             title=title,
             url=safe_url,
-            buyer=str(_cell(row, "buyer")).strip(),
+            buyer=buyer,
             price=str(_cell(row, "price")).strip(),
+            location=location,
+            field_name=invest_field,
             published_at=_parse_date(_cell(row, "published_at")),
             closing_at=_parse_date(_cell(row, "closing_at")),
+            msc_id=str(_cell(row, "msc_id")).strip(),
+            notify_no=ext_id if ext_id.startswith("IB") else "",
+            notify_version=str(_cell(row, "notify_version")).strip(),
+            investor_name=investor_name,
+            procuring_entity_name=procuring_entity_name,
+            plan_no=str(_cell(row, "plan_no")).strip(),
+            invest_field=invest_field,
+            bid_form=str(_cell(row, "bid_form")).strip(),
+            msc_status=str(_cell(row, "msc_status")).strip(),
+            is_internet=str(_cell(row, "is_internet")).strip(),
+            prov_name=prov_name,
+            bid_open_at=_parse_date(_cell(row, "bid_open_at")),
+            crawled_at=str(_cell(row, "crawled_at")).strip(),
         )
 
         if apply_rules and active_rules:
