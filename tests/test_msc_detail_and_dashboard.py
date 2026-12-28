@@ -127,3 +127,75 @@ def test_dashboard_route_renders_and_filters(tmp_path):
     empty_resp = client.get("/dashboard?category=consulting")
     assert empty_resp.status_code == 200
     assert "Không tìm thấy gói thầu" in empty_resp.text
+
+
+def test_dashboard_aggregations_respect_active_filters(tmp_path):
+    db_path = tmp_path / "dash_filter.db"
+    db = Database(db_path)
+
+    _, tid_hh = db.upsert_tender(
+        RawTender(
+            source=SourceId.MUASAMCONG,
+            notice_type=NoticeType.TBMT,
+            external_id="IB2600000010-00",
+            title="Mua sắm thiết bị phòng STEM",
+            url="https://muasamcong.mof.gov.vn",
+            invest_field="HH",
+            prov_name="Thành phố Hà Nội",
+        ),
+        ["STEM"],
+        [],
+    )
+    _, tid_ptv = db.upsert_tender(
+        RawTender(
+            source=SourceId.MUASAMCONG,
+            notice_type=NoticeType.TBMT,
+            external_id="IB2600000020-00",
+            title="Tổ chức giảng dạy STEM",
+            url="https://muasamcong.mof.gov.vn",
+            invest_field="PTV",
+            prov_name="TP. Hồ Chí Minh",
+        ),
+        ["STEM"],
+        [],
+    )
+    t_hh, t_ptv = db.get_tender(tid_hh), db.get_tender(tid_ptv)
+    assert t_hh is not None and t_ptv is not None
+
+    req_hh, _ = parse_hsmt_detail(
+        t_hh,
+        tbmt_raw={"bidPrice": [6_000_000_000.0], "numBidderJoin": 2},
+        hsmt_data={"bidoInvBiddingDTO": [{"formCode": "BD_EVAL_CRITERIA", "formValue": "{}"}]},
+    )
+    req_ptv, _ = parse_hsmt_detail(
+        t_ptv,
+        tbmt_raw={"bidPrice": [1_000_000_000.0], "numBidderJoin": 4},
+        hsmt_data=None,
+    )
+    db.upsert_tender_requirements(req_hh)
+    db.upsert_tender_requirements(req_ptv)
+
+    from dauthau_spy.web.dashboard import build_dashboard_context
+
+    all_ctx = build_dashboard_context(db)
+    assert all_ctx["kpis"]["total_tenders"] == 2
+    assert all_ctx["kpis"]["total_price_label"] == "7,00 tỷ đ"
+    assert all_ctx["kpis"]["hsmt_ok_count"] == 1
+    assert all_ctx["kpis"]["avg_bidders"] == 3.0
+
+    hh_ctx = build_dashboard_context(db, invest_field="HH")
+    assert hh_ctx["has_active_filter"] is True
+    assert hh_ctx["total_all_tenders"] == 2
+    assert hh_ctx["kpis"]["total_tenders"] == 1
+    assert hh_ctx["kpis"]["total_price_label"] == "6,00 tỷ đ"
+    assert hh_ctx["kpis"]["hsmt_ok_count"] == 1
+    assert hh_ctx["kpis"]["avg_bidders"] == 2.0
+    assert len(hh_ctx["cat_list"]) == 1
+    assert hh_ctx["cat_list"][0]["key"] == "equipment"
+    assert "TP. Hồ Chí Minh" in hh_ctx["all_provs"]
+
+    ptv_ctx = build_dashboard_context(db, invest_field="PTV")
+    assert ptv_ctx["kpis"]["total_tenders"] == 1
+    assert ptv_ctx["kpis"]["total_price_label"] == "1,00 tỷ đ"
+    assert ptv_ctx["kpis"]["hsmt_ok_count"] == 0
+    assert ptv_ctx["kpis"]["avg_bidders"] == 4.0

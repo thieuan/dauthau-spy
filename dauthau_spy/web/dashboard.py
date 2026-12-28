@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dauthau_spy.db import Database
 from dauthau_spy.models import SOURCE_META, SourceId
-from dauthau_spy.muasamcong import CATEGORY_LABELS, classify_tender, format_vnd
+from dauthau_spy.muasamcong.normalize import CATEGORY_LABELS, classify_tender, format_vnd
 
 
 def _normalize_province(name: str) -> str:
@@ -29,11 +29,12 @@ def build_dashboard_context(
     only_hsmt: str = "",
     q: str = "",
 ) -> dict[str, object]:
-    """Build template context for GET /dashboard from persisted tenders, requirements, and docs."""
-    tenders = db.list_tenders(source=SourceId.MUASAMCONG.value, limit=1000)
+    """Build template context for GET /dashboard; all aggregations reflect active filters."""
+    tenders = db.list_tenders(source=SourceId.MUASAMCONG.value, limit=5000)
     reqs_map = db.list_all_requirements()
     docs_map = db.list_all_documents_grouped()
 
+    all_provs_set: set[str] = set()
     rows: list[dict[str, object]] = []
     cat_counts: dict[str, dict[str, object]] = {}
     field_counts: dict[str, int] = {}
@@ -55,12 +56,33 @@ def build_dashboard_context(
     eval_tech_counts: dict[str, int] = {}
     eval_fin_counts: dict[str, int] = {}
 
+    needle = q.strip().lower()
+    has_active_filter = bool(category or invest_field or prov or only_hsmt == "1" or needle)
+
     for t in tenders:
         req = reqs_map.get(t.id)
         docs = docs_map.get(t.id, [])
         cat_key = req.category if req and req.category else classify_tender(t.title, t.invest_field)
         cat_label = CATEGORY_LABELS.get(cat_key, cat_key)
         prov_label = _normalize_province(t.prov_name.split(";")[0] if t.prov_name else "")
+        has_hsmt = bool(req and req.hsmt_status == "ok")
+
+        # Keep full province list available in the filter dropdown regardless of active filter
+        all_provs_set.add(prov_label)
+
+        # Apply filters BEFORE aggregating KPIs, breakdowns, and requirements matrix
+        if category and cat_key != category:
+            continue
+        if invest_field and t.invest_field != invest_field:
+            continue
+        if prov and prov_label != prov:
+            continue
+        if only_hsmt == "1" and not has_hsmt:
+            continue
+        if needle:
+            hay = f"{t.external_id} {t.title} {t.buyer} {t.plan_no} {prov_label}".lower()
+            if needle not in hay:
+                continue
 
         cat_bucket = cat_counts.setdefault(
             cat_key,
@@ -80,7 +102,6 @@ def build_dashboard_context(
             price_count += 1
             cat_bucket["total_price"] = float(cat_bucket["total_price"]) + bid_price  # type: ignore[arg-type]
 
-        has_hsmt = bool(req and req.hsmt_status == "ok")
         if has_hsmt and req is not None:
             hsmt_ok_count += 1
             cat_bucket["hsmt_ok"] = int(cat_bucket["hsmt_ok"]) + 1  # type: ignore[arg-type]
@@ -105,20 +126,6 @@ def build_dashboard_context(
             bidders_sum += req.num_bidder_join
             bidders_cnt += 1
         total_docs += len(docs)
-
-        if category and cat_key != category:
-            continue
-        if invest_field and t.invest_field != invest_field:
-            continue
-        if prov and prov_label != prov:
-            continue
-        if only_hsmt == "1" and not has_hsmt:
-            continue
-        if q:
-            needle = q.strip().lower()
-            hay = f"{t.external_id} {t.title} {t.buyer} {t.plan_no} {prov_label}".lower()
-            if needle not in hay:
-                continue
 
         rows.append(
             {
@@ -148,10 +155,10 @@ def build_dashboard_context(
     )
     visible_rows = rows_with_hsmt + rows_without_hsmt
 
-    total_tenders = len(tenders) or 1
+    filtered_total = len(visible_rows) or 1
     cat_list = sorted(cat_counts.values(), key=lambda x: int(x["count"]), reverse=True)  # type: ignore[arg-type]
     for c in cat_list:
-        c["pct"] = round(int(c["count"]) * 100 / total_tenders, 1)  # type: ignore[arg-type]
+        c["pct"] = round(int(c["count"]) * 100 / filtered_total, 1)  # type: ignore[arg-type]
         c["price_label"] = format_vnd(float(c["total_price"])) or "—"  # type: ignore[arg-type]
 
     hsmt_denom = hsmt_ok_count or 1
@@ -200,8 +207,10 @@ def build_dashboard_context(
     return {
         "source_meta": SOURCE_META[SourceId.MUASAMCONG],
         "stats": db.count_stats(),
+        "has_active_filter": has_active_filter,
+        "total_all_tenders": len(tenders),
         "kpis": {
-            "total_tenders": len(tenders),
+            "total_tenders": len(visible_rows),
             "total_price_label": format_vnd(total_price_vnd) or "—",
             "price_count": price_count,
             "hsmt_ok_count": hsmt_ok_count,
@@ -227,5 +236,5 @@ def build_dashboard_context(
             "q": q,
         },
         "category_labels": CATEGORY_LABELS,
-        "all_provs": sorted(prov_counts.keys()),
+        "all_provs": sorted(all_provs_set),
     }

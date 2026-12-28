@@ -51,6 +51,21 @@
 
   <main class="max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 space-y-6 flex-1">
 
+    <!-- Active Filter Banner -->
+    {% if has_active_filter %}
+    <div class="rounded-lg px-4 py-2.5 text-xs border bg-blue-50 border-blue-200 text-blue-900 flex flex-wrap items-center justify-between gap-2">
+      <span>
+        Đang tổng hợp số liệu theo bộ lọc: <strong>{{ kpis.total_tenders }}</strong> / {{ total_all_tenders }} gói thầu
+        {% if filters.category %}• Nhóm: <strong>{{ category_labels.get(filters.category, filters.category) }}</strong>{% endif %}
+        {% if filters.invest_field %}• Lĩnh vực: <strong>{{ filters.invest_field }}</strong>{% endif %}
+        {% if filters.prov %}• Tỉnh/TP: <strong>{{ filters.prov }}</strong>{% endif %}
+        {% if filters.only_hsmt == '1' %}• <strong>Chỉ gói có E-HSMT</strong>{% endif %}
+        {% if filters.q %}• Từ khóa: <strong>"{{ filters.q }}"</strong>{% endif %}
+      </span>
+      <a href="/dashboard" class="font-medium underline hover:text-blue-700">Xóa bộ lọc</a>
+    </div>
+    {% endif %}
+
     <!-- KPI Cards -->
     <section class="grid grid-cols-2 lg:grid-cols-6 gap-4">
       <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">

@@ -21,7 +21,6 @@ from dauthau_spy.muasamcong.client import (
     parse_msc_date,
     post_portal_service,
 )
-from dauthau_spy.muasamcong.connector import MuasamcongConnector
 from dauthau_spy.muasamcong.hsmt import (
     EVAL_FIN_LABELS,
     EVAL_TECH_LABELS,
@@ -46,6 +45,15 @@ from dauthau_spy.muasamcong.quotes import (
     fetch_quote_detail,
     search_quotes,
 )
+
+
+def __getattr__(name: str) -> object:
+    if name == "MuasamcongConnector":
+        from dauthau_spy.muasamcong.connector import MuasamcongConnector
+
+        return MuasamcongConnector
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 __all__ = [
     "CATEGORY_LABELS",
