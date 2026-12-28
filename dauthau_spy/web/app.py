@@ -47,6 +47,7 @@ from dauthau_spy.models import (
 )
 from dauthau_spy.scanner import ScanAlreadyRunningError, ScanService
 from dauthau_spy.scoring import compute_deadline_info, score_tender
+from dauthau_spy.web.dashboard import build_dashboard_context
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 
@@ -62,6 +63,25 @@ class IngestItem(BaseModel):
     field_name: str = Field(default="", max_length=200)
     published_at: str = Field(default="", max_length=80)
     closing_at: str = Field(default="", max_length=80)
+    # Optional MSC fields
+    msc_id: str = Field(default="", max_length=120)
+    notify_no: str = Field(default="", max_length=120)
+    notify_version: str = Field(default="", max_length=20)
+    investor_name: str = Field(default="", max_length=500)
+    investor_code: str = Field(default="", max_length=120)
+    procuring_entity_name: str = Field(default="", max_length=500)
+    plan_no: str = Field(default="", max_length=120)
+    plan_type: str = Field(default="", max_length=80)
+    plan_url: str = Field(default="", max_length=2000)
+    invest_field: str = Field(default="", max_length=80)
+    bid_form: str = Field(default="", max_length=80)
+    bid_mode: str = Field(default="", max_length=80)
+    process_apply: str = Field(default="", max_length=80)
+    msc_status: str = Field(default="", max_length=80)
+    is_internet: str = Field(default="", max_length=20)
+    prov_code: str = Field(default="", max_length=40)
+    prov_name: str = Field(default="", max_length=300)
+    bid_open_at: str = Field(default="", max_length=80)
 
 
 class IngestPayload(BaseModel):
@@ -227,6 +247,28 @@ def create_app(
             "flash_kind": flash_kind,
         }
         return templates.TemplateResponse(request, "index.html", ctx)
+
+    # --- Dashboard: Classification & Bidding Requirements ---
+
+    @app.get("/dashboard", response_class=HTMLResponse)
+    async def dashboard(
+        request: Request,
+        category: str = Query(default=""),
+        invest_field: str = Query(default=""),
+        prov: str = Query(default=""),
+        only_hsmt: str = Query(default=""),
+        q: str = Query(default=""),
+    ) -> HTMLResponse:
+        ctx = build_dashboard_context(
+            db,
+            category=category,
+            invest_field=invest_field,
+            prov=prov,
+            only_hsmt=only_hsmt,
+            q=q,
+        )
+        ctx["request"] = request
+        return templates.TemplateResponse(request, "dashboard.html", ctx)
 
     # --- Keyword Rules CRUD ---
 
@@ -448,12 +490,31 @@ def create_app(
                 external_id=ext_id,
                 title=title,
                 url=safe_url,
-                buyer=item.buyer.strip(),
+                buyer=item.buyer.strip() or item.investor_name.strip() or item.procuring_entity_name.strip(),
                 price=item.price.strip(),
-                location=item.location.strip(),
-                field_name=item.field_name.strip(),
+                location=item.location.strip() or item.prov_name.strip(),
+                field_name=item.field_name.strip() or item.invest_field.strip(),
                 published_at=_parse_date(item.published_at),
                 closing_at=_parse_date(item.closing_at),
+                msc_id=item.msc_id.strip(),
+                notify_no=item.notify_no.strip(),
+                notify_version=item.notify_version.strip(),
+                investor_name=item.investor_name.strip(),
+                investor_code=item.investor_code.strip(),
+                procuring_entity_name=item.procuring_entity_name.strip(),
+                plan_no=item.plan_no.strip(),
+                plan_type=item.plan_type.strip(),
+                plan_url=sanitize_http_url(item.plan_url),
+                invest_field=item.invest_field.strip(),
+                bid_form=item.bid_form.strip(),
+                bid_mode=item.bid_mode.strip(),
+                process_apply=item.process_apply.strip(),
+                msc_status=item.msc_status.strip(),
+                is_internet=item.is_internet.strip(),
+                prov_code=item.prov_code.strip(),
+                prov_name=item.prov_name.strip(),
+                prov_codes=[item.prov_code.strip()] if item.prov_code.strip() else [],
+                bid_open_at=_parse_date(item.bid_open_at),
             )
 
             matched_kws, matched_rids = (

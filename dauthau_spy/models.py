@@ -29,11 +29,13 @@ SOURCE_META: dict[SourceId, dict[str, str]] = {
 class NoticeType(StrEnum):
     TBMT = "TBMT"
     KHLCNT = "KHLCNT"
+    YCBG = "YCBG"
 
 
 NOTICE_TYPE_LABELS: dict[NoticeType, str] = {
     NoticeType.TBMT: "Thông báo mời thầu (TBMT)",
     NoticeType.KHLCNT: "Kế hoạch LCNT (KHLCNT)",
+    NoticeType.YCBG: "Yêu cầu báo giá (YCBG)",
 }
 
 
@@ -132,6 +134,55 @@ class KeywordRule:
 
 
 @dataclass(slots=True)
+class TenderLocation:
+    prov_code: str = ""
+    prov_name: str = ""
+    district_name: str = ""
+
+
+@dataclass(slots=True)
+class TenderDocument:
+    name: str
+    section: str = ""
+    url: str = ""
+    file_id: str = ""
+    bucket_name: str = ""
+    file_name: str = ""
+    id: int | None = None
+    tender_id: int | None = None
+
+
+@dataclass(slots=True)
+class TenderRequirements:
+    tender_id: int
+    category: str = ""
+    bid_price: float = 0.0
+    plan_invest_total: float = 0.0
+    num_bidder_join: int = 0
+    num_bidder_tech: int = 0
+    num_clarify_req: int = 0
+    num_petition: int = 0
+    min_revenue_vnd: float = 0.0
+    revenue_years: int = 0
+    similar_contract_value: str = ""
+    similar_contract_year: int = 0
+    similar_contract_desc: str = ""
+    history_contract_year: int = 0
+    tax_obligations_req: bool = False
+    production_capacity_req: bool = False
+    personnel_req: bool = False
+    personnel_count: int = 0
+    effect_time_days: str = ""
+    bid_guarantee_info: str = ""
+    eval_technical: str = ""
+    eval_financial: str = ""
+    investor_contact: str = ""
+    requirements_json: str = ""
+    hsmt_crawled_at: str = ""
+    hsmt_status: str = ""
+
+
+@dataclass(slots=True)
 class RawTender:
     source: SourceId
     notice_type: NoticeType
@@ -145,6 +196,30 @@ class RawTender:
     published_at: datetime | None = None
     closing_at: datetime | None = None
     summary: str = ""
+    # Extended muasamcong.mof.gov.vn fields
+    msc_id: str = ""
+    notify_no: str = ""
+    notify_version: str = ""
+    notify_no_stand: str = ""
+    investor_name: str = ""
+    investor_code: str = ""
+    procuring_entity_name: str = ""
+    plan_no: str = ""
+    plan_type: str = ""
+    plan_url: str = ""
+    invest_field: str = ""
+    bid_form: str = ""
+    bid_mode: str = ""
+    process_apply: str = ""
+    msc_status: str = ""
+    is_internet: str = ""
+    prov_code: str = ""
+    prov_name: str = ""
+    prov_codes: list[str] = field(default_factory=list)
+    locations: list[TenderLocation] = field(default_factory=list)
+    bid_open_at: datetime | None = None
+    crawled_at: str = ""
+    raw_json: str = ""
 
 
 @dataclass(slots=True)
@@ -170,6 +245,29 @@ class TenderRecord:
     checklist: list[ChecklistItem] = field(default_factory=list)
     alerted_milestones: list[str] = field(default_factory=list)
     notified_at: str | None = None
+    # Extended muasamcong.mof.gov.vn fields
+    msc_id: str = ""
+    notify_no: str = ""
+    notify_version: str = ""
+    notify_no_stand: str = ""
+    investor_name: str = ""
+    investor_code: str = ""
+    procuring_entity_name: str = ""
+    plan_no: str = ""
+    plan_type: str = ""
+    plan_url: str = ""
+    invest_field: str = ""
+    bid_form: str = ""
+    bid_mode: str = ""
+    process_apply: str = ""
+    msc_status: str = ""
+    is_internet: str = ""
+    prov_code: str = ""
+    prov_name: str = ""
+    prov_codes: list[str] = field(default_factory=list)
+    bid_open_at: str = ""
+    crawled_at: str = ""
+    raw_json: str = ""
 
 
 @dataclass(slots=True)

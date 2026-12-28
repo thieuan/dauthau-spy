@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Phân loại &amp; Điều kiện tham dự thầu STEM — Đấu Thầu Spy</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+    .tab-btn-active { border-bottom: 2px solid #2563eb; color: #1d4ed8; font-weight: 600; }
+    .tab-btn-idle { color: #475569; }
+    .tab-btn-idle:hover { color: #0f172a; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="bg-slate-900 text-white shadow-sm sticky top-0 z-20">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-lg shadow">
+          ĐS
+        </div>
+        <div>
+          <h1 class="text-base font-semibold leading-tight">Dashboard Phân loại &amp; Điều kiện tham dự thầu STEM</h1>
+          <p class="text-xs text-slate-400">Tổng hợp từ muasamcong.mof.gov.vn • Giá gói thầu • Yêu cầu E-HSMT • File PDF gốc</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <a href="/?tab=results" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium border border-slate-700">
+          ← Radar &amp; Pipeline
+        </a>
+        <a href="{{ source_meta.home_url }}" target="_blank" rel="noopener noreferrer"
+           class="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-medium shadow-sm">
+          Mở muasamcong ↗
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Tabs -->
+  <nav class="bg-white border-b border-slate-200">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 flex gap-6 text-sm overflow-x-auto">
+      <a href="/?tab=results" class="py-3.5 whitespace-nowrap tab-btn-idle">Radar &amp; Pipeline</a>
+      <a href="/dashboard" class="py-3.5 whitespace-nowrap tab-btn-active">Dashboard &amp; Điều kiện thầu</a>
+      <a href="/?tab=rules" class="py-3.5 whitespace-nowrap tab-btn-idle">Bộ lọc từ khóa ({{ stats.rules_total }})</a>
+      <a href="/?tab=import" class="py-3.5 whitespace-nowrap tab-btn-idle">Extension &amp; Import CSV/Excel</a>
+    </div>
+  </nav>
+
+  <main class="max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 space-y-6 flex-1">
+
+    <!-- KPI Cards -->
+    <section class="grid grid-cols-2 lg:grid-cols-6 gap-4">
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <div class="text-xs text-slate-500 font-medium">Tổng gói thầu</div>
+        <div class="text-2xl font-bold text-slate-900 mt-1">{{ kpis.total_tenders }}</div>
+        <div class="text-[11px] text-slate-500 mt-1">Có giá: {{ kpis.price_count }} gói</div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <div class="text-xs text-slate-500 font-medium">Tổng giá trị gói thầu</div>
+        <div class="text-xl font-bold text-blue-700 mt-1">{{ kpis.total_price_label }}</div>
+        <div class="text-[11px] text-slate-500 mt-1">Từ metadata MSC</div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <div class="text-xs text-slate-500 font-medium">Đã bóc E-HSMT chi tiết</div>
+        <div class="text-2xl font-bold text-emerald-700 mt-1">{{ kpis.hsmt_ok_count }}</div>
+        <div class="text-[11px] text-slate-500 mt-1">{{ kpis.total_docs }} file PDF đính kèm</div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <div class="text-xs text-slate-500 font-medium">TB nhà thầu tham dự</div>
+        <div class="text-2xl font-bold text-slate-900 mt-1">{{ kpis.avg_bidders }}</div>
+        <div class="text-[11px] text-slate-500 mt-1">Mức độ cạnh tranh</div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <div class="text-xs text-slate-500 font-medium">TB doanh thu yêu cầu</div>
+        <div class="text-xl font-bold text-amber-700 mt-1">{{ kpis.avg_min_rev_label }}</div>
+        <div class="text-[11px] text-slate-500 mt-1">Tối thiểu / năm (BCTC)</div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <div class="text-xs text-slate-500 font-medium">Yêu cầu nhân sự chủ chốt</div>
+        <div class="text-2xl font-bold text-violet-700 mt-1">{{ kpis.personnel_req_cnt }}</div>
+        <div class="text-[11px] text-slate-500 mt-1">Trên {{ kpis.hsmt_ok_count }} gói đã bóc</div>
+      </div>
+    </section>
+
+    <!-- Row 1: Categories + Requirements Matrix -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Classification -->
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold text-slate-900">1. Phân loại gói thầu STEM</h2>
+          <span class="text-xs text-slate-500">Bấm để lọc danh sách bên dưới</span>
+        </div>
+        <div class="space-y-3">
+          {% for c in cat_list %}
+          <a href="/dashboard?category={{ c.key }}" class="block group">
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="font-medium text-slate-800 group-hover:text-blue-600">
+                {{ c.label }}
+                <span class="text-slate-400 font-normal">({{ c.hsmt_ok }} E-HSMT)</span>
+              </span>
+              <span class="text-slate-600">
+                <strong>{{ c.count }}</strong> gói ({{ c.pct }}%) • <span class="text-blue-700 font-medium">{{ c.price_label }}</span>
+              </span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+              <div class="h-full bg-blue-600 rounded-full" style="width: {{ c.pct }}%"></div>
+            </div>
+          </a>
+          {% endfor %}
+        </div>
+
+        <div class="grid grid-cols-2 gap-4 pt-3 border-t border-slate-100">
+          <div>
+            <div class="text-xs font-semibold text-slate-700 mb-2">Hình thức LCNT</div>
+            <div class="space-y-1.5">
+              {% for item in form_list %}
+              <div class="flex items-center justify-between text-xs">
+                <span class="px-2 py-0.5 rounded bg-slate-100 font-mono text-[11px]">{{ item.label }}</span>
+                <span class="font-medium text-slate-700">{{ item.count }}</span>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+          <div>
+            <div class="text-xs font-semibold text-slate-700 mb-2">Top địa phương</div>
+            <div class="space-y-1.5">
+              {% for item in prov_list[:5] %}
+              <div class="flex items-center justify-between text-xs gap-2">
+                <a href="/dashboard?prov={{ item.label }}" class="truncate text-slate-700 hover:text-blue-600">{{ item.label }}</a>
+                <span class="font-medium text-slate-900">{{ item.count }}</span>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bidding Requirements Summary -->
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold text-slate-900">2. Điều kiện &amp; năng lực cần chuẩn bị khi dự thầu</h2>
+          <span class="text-xs px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+            Mẫu {{ kpis.hsmt_ok_count }} E-HSMT
+          </span>
+        </div>
+
+        <div class="space-y-3">
+          {% for r in req_matrix %}
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="font-medium text-slate-800">{{ r.label }}</span>
+              <span class="text-slate-600"><strong>{{ r.count }}</strong>/{{ kpis.hsmt_ok_count }} gói ({{ r.pct }}%)</span>
+            </div>
+            <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div class="h-full bg-emerald-500 rounded-full" style="width: {{ r.pct }}%"></div>
+            </div>
+            <div class="text-[11px] text-slate-500 mt-0.5">{{ r.note }}</div>
+          </div>
+          {% endfor %}
+        </div>
+
+        <div class="grid grid-cols-2 gap-4 pt-3 border-t border-slate-100 text-xs">
+          <div>
+            <div class="font-semibold text-slate-700 mb-1.5">Đánh giá kỹ thuật</div>
+            {% for item in eval_tech_list %}
+            <div class="flex justify-between py-0.5"><span class="text-slate-600">{{ item.label }}</span><strong>{{ item.count }}</strong></div>
+            {% else %}
+            <div class="text-slate-400">Chưa có dữ liệu</div>
+            {% endfor %}
+          </div>
+          <div>
+            <div class="font-semibold text-slate-700 mb-1.5">Đánh giá tài chính</div>
+            {% for item in eval_fin_list %}
+            <div class="flex justify-between py-0.5"><span class="text-slate-600">{{ item.label }}</span><strong>{{ item.count }}</strong></div>
+            {% else %}
+            <div class="text-slate-400">Chưa có dữ liệu</div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Checklist for Bidding Preparation -->
+    <section class="bg-blue-50/60 border border-blue-200 rounded-xl p-5">
+      <h2 class="text-sm font-bold text-blue-950 mb-3">3. Checklist hồ sơ chuẩn bị tham dự thầu STEM</h2>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-700">
+        <div class="bg-white rounded-lg border border-blue-100 p-3.5">
+          <div class="font-semibold text-slate-900 mb-1.5">A. Pháp lý &amp; Tài chính</div>
+          <ul class="space-y-1 list-disc pl-4">
+            <li>Giấy phép ĐKKD có ngành nghề phù hợp (giáo dục/thiết bị STEM).</li>
+            <li>BCTC 3 năm gần nhất đã nộp cơ quan thuế (đáp ứng doanh thu bình quân).</li>
+            <li>Xác nhận không nợ thuế &amp; không có HĐ không hoàn thành.</li>
+            <li>Bảo lãnh dự thầu điện tử (với gói CHCT/DTRR có yêu cầu).</li>
+          </ul>
+        </div>
+        <div class="bg-white rounded-lg border border-blue-100 p-3.5">
+          <div class="font-semibold text-slate-900 mb-1.5">B. Kinh nghiệm &amp; Nhân sự</div>
+          <ul class="space-y-1 list-disc pl-4">
+            <li>Hợp đồng tương tự + biên bản nghiệm thu/thanh lý + hóa đơn.</li>
+            <li>Danh sách nhân sự chủ chốt, bằng cấp/chứng chỉ STEM, HĐLĐ.</li>
+            <li>Với gói <strong>HH</strong>: thư ủy quyền hãng/đại lý (MAF), cam kết bảo hành &amp; CO/CQ.</li>
+          </ul>
+        </div>
+        <div class="bg-white rounded-lg border border-blue-100 p-3.5">
+          <div class="font-semibold text-slate-900 mb-1.5">C. Kỹ thuật &amp; Giá dự thầu</div>
+          <ul class="space-y-1 list-disc pl-4">
+            <li>Đọc kỹ <strong>Chương V (Yêu cầu kỹ thuật)</strong> tải trực tiếp ở bảng dưới.</li>
+            <li>Giải pháp triển khai giảng dạy / lắp đặt, tiến độ thực hiện.</li>
+            <li>Bảng chào giá chi tiết bám sát giá gói thầu &amp; phương pháp đánh giá.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Filters + Detailed Table -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900">4. Chi tiết gói thầu &amp; điều kiện E-HSMT ({{ total_filtered }} gói)</h2>
+          <p class="text-xs text-slate-500">Ưu tiên hiển thị gói đã bóc tách E-HSMT và mới nhất lên đầu</p>
+        </div>
+
+        <form method="get" action="/dashboard" class="flex flex-wrap items-center gap-2 text-xs">
+          <input type="text" name="q" value="{{ filters.q }}" placeholder="Tìm mã TBMT, tên gói, CĐT..."
+                 class="px-3 py-1.5 rounded-lg border border-slate-300 w-52 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <select name="category" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white">
+            <option value="">Tất cả nhóm</option>
+            {% for k, lbl in category_labels.items() %}
+            <option value="{{ k }}" {{ 'selected' if filters.category == k else '' }}>{{ lbl }}</option>
+            {% endfor %}
+          </select>
+          <select name="invest_field" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white">
+            <option value="">Mọi lĩnh vực</option>
+            {% for f in ['HH', 'PTV', 'XL', 'TV', 'HON_HOP'] %}
+            <option value="{{ f }}" {{ 'selected' if filters.invest_field == f else '' }}>{{ f }}</option>
+            {% endfor %}
+          </select>
+          <select name="prov" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white max-w-[160px]">
+            <option value="">Mọi tỉnh/TP</option>
+            {% for p in all_provs %}
+            <option value="{{ p }}" {{ 'selected' if filters.prov == p else '' }}>{{ p }}</option>
+            {% endfor %}
+          </select>
+          <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 cursor-pointer">
+            <input type="checkbox" name="only_hsmt" value="1" {{ 'checked' if filters.only_hsmt == '1' else '' }}>
+            Chỉ gói có E-HSMT
+          </label>
+          <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-500">
+            Lọc
+          </button>
+          <a href="/dashboard" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50">
+            Xóa lọc
+          </a>
+        </form>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs text-left">
+          <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+            <tr>
+              <th class="px-3 py-2.5 font-semibold">Mã / Ngày đăng</th>
+              <th class="px-3 py-2.5 font-semibold min-w-[260px]">Tên gói thầu &amp; CĐT</th>
+              <th class="px-3 py-2.5 font-semibold">Phân loại / Giá</th>
+              <th class="px-3 py-2.5 font-semibold min-w-[220px]">Điều kiện năng lực (E-HSMT)</th>
+              <th class="px-3 py-2.5 font-semibold">Cạnh tranh</th>
+              <th class="px-3 py-2.5 font-semibold min-w-[180px]">Tài liệu PDF</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {% for row in rows[:150] %}
+            {% set t = row.tender %}
+            {% set req = row.req %}
+            <tr class="hover:bg-slate-50/80 align-top">
+              <td class="px-3 py-3 whitespace-nowrap">
+                <a href="{{ t.url }}" target="_blank" rel="noopener noreferrer"
+                   class="font-mono font-semibold text-blue-700 hover:underline">{{ t.notify_no or t.external_id }}</a>
+                <div class="text-[11px] text-slate-500 mt-0.5">{{ t.published_at[:10] if t.published_at else '—' }}</div>
+                <div class="text-[11px] text-slate-400">Đóng: {{ t.closing_at[:10] if t.closing_at else '—' }}</div>
+              </td>
+              <td class="px-3 py-3">
+                <div class="font-medium text-slate-900 leading-snug">{{ t.title }}</div>
+                <div class="text-[11px] text-slate-500 mt-1">{{ t.buyer }}</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">{{ row.prov_label }} {% if t.plan_no %}• KH: <span class="font-mono">{{ t.plan_no }}</span>{% endif %}</div>
+              </td>
+              <td class="px-3 py-3 whitespace-nowrap">
+                <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold
+                  {% if row.cat_key == 'equipment' %}bg-indigo-50 text-indigo-700 border border-indigo-200
+                  {% elif row.cat_key == 'teaching' %}bg-emerald-50 text-emerald-700 border border-emerald-200
+                  {% elif row.cat_key == 'construction' %}bg-amber-50 text-amber-700 border border-amber-200
+                  {% else %}bg-slate-100 text-slate-700 border border-slate-200{% endif %}">
+                  {{ row.cat_label }}
+                </span>
+                <div class="font-semibold text-slate-900 mt-1">{{ row.price_label }}</div>
+                <div class="text-[11px] text-slate-500">{{ t.invest_field }} • {{ t.bid_form }}</div>
+              </td>
+              <td class="px-3 py-3">
+                {% if row.has_hsmt and req %}
+                <div class="space-y-1 text-[11px]">
+                  {% if row.min_rev_label %}
+                  <div><span class="text-slate-500">Doanh thu TB:</span> <strong class="text-amber-700">{{ row.min_rev_label }}</strong> ({{ req.revenue_years }} năm)</div>
+                  {% endif %}
+                  {% if req.similar_contract_value %}
+                  <div><span class="text-slate-500">HĐ tương tự:</span> <strong>{{ req.similar_contract_value }}</strong> {% if req.similar_contract_year %}(từ {{ req.similar_contract_year }}){% endif %}</div>
+                  {% endif %}
+                  <div class="flex flex-wrap gap-1 pt-0.5">
+                    {% if req.tax_obligations_req %}<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">Thuế</span>{% endif %}
+                    {% if req.history_contract_year %}<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">Lịch sử HĐ</span>{% endif %}
+                    {% if req.production_capacity_req %}<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">NL sản xuất</span>{% endif %}
+                    {% if req.personnel_req %}<span class="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 border border-violet-200">Nhân sự ({{ req.personnel_count }})</span>{% endif %}
+                  </div>
+                  {% if req.eval_technical or req.eval_financial %}
+                  <div class="text-slate-500">ĐG: {{ req.eval_technical or '—' }} / {{ req.eval_financial or '—' }}</div>
+                  {% endif %}
+                </div>
+                {% else %}
+                <span class="text-[11px] text-slate-400 italic">Chưa bóc E-HSMT</span>
+                {% endif %}
+              </td>
+              <td class="px-3 py-3 whitespace-nowrap text-[11px]">
+                {% if req and req.num_bidder_join > 0 %}
+                <div><strong class="text-slate-900">{{ req.num_bidder_join }}</strong> nhà thầu</div>
+                {% if req.num_bidder_tech > 0 %}<div class="text-slate-500">Đạt KT: {{ req.num_bidder_tech }}</div>{% endif %}
+                {% if req.num_clarify_req > 0 %}<div class="text-amber-700">Làm rõ: {{ req.num_clarify_req }}</div>{% endif %}
+                {% else %}
+                <span class="text-slate-400">—</span>
+                {% endif %}
+              </td>
+              <td class="px-3 py-3">
+                {% if row.docs %}
+                <ul class="space-y-1 text-[11px]">
+                  {% for d in row.docs[:4] %}
+                  <li>
+                    <a href="{{ d.url }}" target="_blank" rel="noopener noreferrer"
+                       class="text-blue-700 hover:underline line-clamp-1" title="{{ d.section }}: {{ d.name }}">
+                      📄 {{ d.section or d.name }}
+                    </a>
+                  </li>
+                  {% endfor %}
+                  {% if row.docs|length > 4 %}
+                  <li class="text-slate-400">+{{ row.docs|length - 4 }} file khác</li>
+                  {% endif %}
+                </ul>
+                {% else %}
+                <a href="{{ t.url }}" target="_blank" rel="noopener noreferrer" class="text-[11px] text-slate-500 hover:text-blue-600 underline">Xem trên MSC ↗</a>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="6" class="px-4 py-8 text-center text-slate-500">Không tìm thấy gói thầu phù hợp bộ lọc.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if total_filtered > 150 %}
+      <div class="px-4 py-2.5 bg-slate-50 border-t border-slate-200 text-xs text-slate-500 text-center">
+        Đang hiển thị 150 / {{ total_filtered }} gói thầu. Dùng bộ lọc ở trên để thu hẹp kết quả.
+      </div>
+      {% endif %}
+    </section>
+
+  </main>
+</body>
+</html>

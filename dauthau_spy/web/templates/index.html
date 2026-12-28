@@ -58,6 +58,10 @@
         <span class="ml-1.5 px-2 py-0.5 text-xs rounded-full bg-rose-100 text-rose-700 font-semibold">{{ radar_urgent|length }} gấp</span>
         {% endif %}
       </a>
+      <a href="/dashboard"
+         class="py-3.5 whitespace-nowrap tab-btn-idle">
+        Dashboard &amp; Điều kiện thầu
+      </a>
       <a href="/?tab=rules"
          class="py-3.5 whitespace-nowrap {{ 'tab-btn-active' if active_tab == 'rules' else 'tab-btn-idle' }}">
         Bộ lọc từ khóa ({{ stats.rules_total }})
